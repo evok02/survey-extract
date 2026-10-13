@@ -1,0 +1,11 @@
+{
+  "name": "survey-extract",
+  "version-string": "0.1.0",
+  "description": "Offline C11 survey extraction CLI for PDFs and scanned forms",
+  "dependencies": [
+    "libyaml",
+    "leptonica",
+    "tesseract",
+    "mupdf"
+  ]
+}
