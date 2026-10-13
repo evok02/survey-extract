@@ -1,0 +1,31 @@
+# Build artifacts
+build/
+build-*/
+out/
+dist/
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dll
+*.dylib
+*.exe
+*.pdb
+
+# CMake / packaging
+CMakeUserPresets.json
+Testing/
+_CPack_Packages/
+
+# Local survey datasets (private/large scans)
+examples/
+tessdata/
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
