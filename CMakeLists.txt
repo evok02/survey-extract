@@ -34,6 +34,8 @@ endif()
 
 include(CTest)
 
+add_subdirectory(third_party)
+
 set(CPACK_GENERATOR "ZIP")
 set(CPACK_PACKAGE_NAME "survey-extract")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
