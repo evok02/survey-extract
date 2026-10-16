@@ -36,6 +36,30 @@ include(CTest)
 
 add_subdirectory(third_party)
 
+set(SE_PLATFORM_SRC src/platform/platform_common.c)
+if(WIN32)
+    list(APPEND SE_PLATFORM_SRC src/platform/platform_win32.c)
+else()
+    list(APPEND SE_PLATFORM_SRC src/platform/platform_posix.c)
+endif()
+
+add_library(survey_extract_core STATIC
+    src/config.c
+    ${SE_PLATFORM_SRC}
+    src/ingest/ingest.c
+    src/classify/classify.c
+    src/preprocess/preprocess.c
+    src/register/register.c
+    src/omr/omr.c
+    src/interpret/interpret.c
+    src/ocr/ocr.c
+    src/schema/template_yaml.c
+    src/export/export.c
+    src/review/review.c
+)
+target_include_directories(survey_extract_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_link_libraries(survey_extract_core PUBLIC se_compiler_flags se_cjson se_stb)
+
 set(CPACK_GENERATOR "ZIP")
 set(CPACK_PACKAGE_NAME "survey-extract")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
