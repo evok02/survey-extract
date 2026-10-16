@@ -1,0 +1,29 @@
+survey_id: health_survey_v1
+languages: [deu, eng]
+pages:
+  - index: 0
+    size: [2480, 3508]
+    anchors:
+      - {id: tl, type: logo, bbox: [120, 100, 260, 120]}
+      - {id: br, type: qr,   bbox: [2100, 3220, 220, 220]}
+    questions:
+      - id: Q1
+        type: single_choice
+        text: "Rauchen Sie?"
+        text_region: [180, 420, 900, 70]
+        options:
+          - {value: "Ja",   region: [200, 510, 48, 48], kind: checkbox}
+          - {value: "Nein", region: [420, 510, 48, 48], kind: checkbox}
+      - id: Q2
+        type: multi_choice
+        text: "Welche Sportarten betreiben Sie?"
+        text_region: [180, 680, 1200, 70]
+        options:
+          - {value: "Laufen",     region: [200, 770, 48, 48], kind: checkbox}
+          - {value: "Schwimmen",  region: [520, 770, 48, 48], kind: checkbox}
+          - {value: "Radfahren",  region: [880, 770, 48, 48], kind: checkbox}
+      - id: Q3
+        type: open_text
+        text: "Weitere Anmerkungen"
+        text_region: [180, 960, 900, 70]
+        region: [180, 1050, 2000, 320]
