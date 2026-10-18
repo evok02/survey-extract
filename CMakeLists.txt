@@ -56,9 +56,14 @@ add_library(survey_extract_core STATIC
     src/schema/template_yaml.c
     src/export/export.c
     src/review/review.c
+    src/cli.c
 )
 target_include_directories(survey_extract_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(survey_extract_core PUBLIC se_compiler_flags se_cjson se_stb)
+
+add_executable(survey-extract src/main.c)
+target_link_libraries(survey-extract PRIVATE survey_extract_core)
+install(TARGETS survey-extract RUNTIME DESTINATION bin)
 
 set(CPACK_GENERATOR "ZIP")
 set(CPACK_PACKAGE_NAME "survey-extract")

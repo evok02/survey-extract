@@ -1,0 +1,92 @@
+#include "survey_extract/cli.h"
+#include "survey_extract/platform.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void copy_str(char *dst, size_t cap, const char *src) {
+    size_t n = strlen(src);
+    if (n >= cap) n = cap - 1;
+    memcpy(dst, src, n);
+    dst[n] = '\0';
+}
+
+static se_status_t parse_format(const char *val, unsigned int *mask, bool *seen) {
+    unsigned int bit = 0;
+    if (strcmp(val, "csv") == 0) bit = SE_FMT_CSV;
+    else if (strcmp(val, "json") == 0) bit = SE_FMT_JSON;
+    else if (strcmp(val, "xlsx") == 0) bit = SE_FMT_XLSX;
+    else return SE_ERR_INVALID_ARG;
+    if (!*seen) { *mask = 0; *seen = true; }
+    *mask |= bit;
+    return SE_OK;
+}
+
+se_status_t se_cli_parse(int argc, char **argv, se_cli_args_t *out) {
+    bool seen_fmt = false;
+    if (!out || argc < 2) return SE_ERR_INVALID_ARG;
+    memset(out, 0, sizeof(*out));
+    se_config_init_defaults(&out->cfg);
+
+    if (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0) {
+        out->cmd = SE_CMD_HELP;
+        return SE_OK;
+    } else if (strcmp(argv[1], "run") == 0) out->cmd = SE_CMD_RUN;
+    else if (strcmp(argv[1], "inspect") == 0) out->cmd = SE_CMD_INSPECT;
+    else if (strcmp(argv[1], "validate") == 0) out->cmd = SE_CMD_VALIDATE;
+    else return SE_ERR_INVALID_ARG;
+
+    for (int i = 2; i < argc; ++i) {
+        const char *a = argv[i];
+        if (strcmp(a, "--template") == 0 && i + 1 < argc)
+            copy_str(out->cfg.template_path, sizeof(out->cfg.template_path), argv[++i]);
+        else if (strcmp(a, "--out") == 0 && i + 1 < argc)
+            copy_str(out->cfg.out_path, sizeof(out->cfg.out_path), argv[++i]);
+        else if (strcmp(a, "--review-dir") == 0 && i + 1 < argc)
+            copy_str(out->cfg.review_dir, sizeof(out->cfg.review_dir), argv[++i]);
+        else if (strcmp(a, "--config") == 0 && i + 1 < argc)
+            copy_str(out->cfg.config_path, sizeof(out->cfg.config_path), argv[++i]);
+        else if (strcmp(a, "--lang") == 0 && i + 1 < argc)
+            copy_str(out->cfg.lang, sizeof(out->cfg.lang), argv[++i]);
+        else if (strcmp(a, "--format") == 0 && i + 1 < argc) {
+            if (parse_format(argv[++i], &out->cfg.formats, &seen_fmt) != SE_OK)
+                return SE_ERR_INVALID_ARG;
+        } else if (strcmp(a, "--dpi") == 0 && i + 1 < argc) out->cfg.dpi = atoi(argv[++i]);
+        else if (strcmp(a, "--jobs") == 0 && i + 1 < argc) out->cfg.jobs = atoi(argv[++i]);
+        else if (strcmp(a, "--review-threshold") == 0 && i + 1 < argc)
+            out->cfg.review_threshold = atof(argv[++i]);
+        else if (strcmp(a, "--report") == 0 && i + 1 < argc) {
+            const char *v = argv[++i];
+            if (strcmp(v, "none") == 0) out->cfg.report = SE_REPORT_NONE;
+            else if (strcmp(v, "html") == 0) out->cfg.report = SE_REPORT_HTML;
+            else return SE_ERR_INVALID_ARG;
+        } else if (strcmp(a, "--deskew") == 0) out->cfg.deskew = true;
+        else if (strcmp(a, "--no-deskew") == 0) out->cfg.deskew = false;
+        else if (strcmp(a, "--overwrite") == 0) out->cfg.overwrite = true;
+        else if (strcmp(a, "--json-logs") == 0) out->cfg.json_logs = true;
+        else if (strcmp(a, "--dry-run") == 0) out->cfg.dry_run = true;
+        else if (a[0] == '-') return SE_ERR_INVALID_ARG;
+        else if (out->input_count < 128) out->inputs[out->input_count++] = a;
+    }
+    if (se_config_validate(&out->cfg) != SE_OK) return SE_ERR_INVALID_ARG;
+    if (out->cmd == SE_CMD_RUN && (!out->cfg.template_path[0] || !out->cfg.out_path[0]))
+        return SE_ERR_INVALID_ARG;
+    if (out->cmd == SE_CMD_VALIDATE && !out->cfg.template_path[0]) return SE_ERR_INVALID_ARG;
+    if (out->input_count == 0) return SE_ERR_INVALID_ARG;
+    return SE_OK;
+}
+
+se_exit_code_t se_cli_execute(const se_cli_args_t *args) {
+    if (!args) return SE_EXIT_FATAL;
+    if (args->cmd == SE_CMD_HELP) {
+        puts("Usage: survey-extract <run|inspect|validate> [options] <inputs...>");
+        return SE_EXIT_OK;
+    }
+    if ((args->cmd == SE_CMD_RUN || args->cmd == SE_CMD_VALIDATE) &&
+        !se_path_exists(args->cfg.template_path)) {
+        fprintf(stderr, "error: template not found: %s\n", args->cfg.template_path);
+        return SE_EXIT_FATAL;
+    }
+    fprintf(stderr, "survey-extract: command not yet implemented\n");
+    return SE_EXIT_ALL_FAILED;
+}
