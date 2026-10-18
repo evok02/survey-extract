@@ -65,6 +65,10 @@ add_executable(survey-extract src/main.c)
 target_link_libraries(survey-extract PRIVATE survey_extract_core)
 install(TARGETS survey-extract RUNTIME DESTINATION bin)
 
+if(SE_BUILD_TESTS)
+    add_subdirectory(tests)
+endif()
+
 set(CPACK_GENERATOR "ZIP")
 set(CPACK_PACKAGE_NAME "survey-extract")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
