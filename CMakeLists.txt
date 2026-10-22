@@ -65,6 +65,8 @@ add_executable(survey-extract src/main.c)
 target_link_libraries(survey-extract PRIVATE survey_extract_core)
 install(TARGETS survey-extract RUNTIME DESTINATION bin)
 
+add_subdirectory(eval)
+
 if(SE_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
