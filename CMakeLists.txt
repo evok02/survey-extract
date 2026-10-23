@@ -71,6 +71,10 @@ if(SE_BUILD_TESTS)
     add_subdirectory(tests)
 endif()
 
+if(SE_BUILD_TOOLS)
+    add_subdirectory(tools)
+endif()
+
 set(CPACK_GENERATOR "ZIP")
 set(CPACK_PACKAGE_NAME "survey-extract")
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
