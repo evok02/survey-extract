@@ -64,6 +64,98 @@ static se_status_t parse_anchors(yaml_document_t *doc, const yaml_node_t *seq,
     return SE_OK;
 }
 
+static se_question_type_t parse_qtype(const char *s) {
+    if (s && strcmp(s, "multi_choice") == 0) return SE_QTYPE_MULTI_CHOICE;
+    if (s && strcmp(s, "open_text") == 0) return SE_QTYPE_OPEN_TEXT;
+    return SE_QTYPE_SINGLE_CHOICE;
+}
+
+static se_status_t parse_questions(yaml_document_t *doc, const yaml_node_t *seq,
+                                   se_page_template_t *pg) {
+    if (!seq || seq->type != YAML_SEQUENCE_NODE) return SE_OK;
+    size_t n = (size_t)(seq->data.sequence.items.top - seq->data.sequence.items.start);
+    if (n == 0) return SE_OK;
+    pg->questions = calloc(n, sizeof(se_question_def_t));
+    if (!pg->questions) return SE_ERR_NOMEM;
+    pg->question_count = n;
+    for (size_t i = 0; i < n; ++i) {
+        yaml_node_t *qm = yaml_document_get_node(doc, seq->data.sequence.items.start[i]);
+        se_question_def_t *q = &pg->questions[i];
+        copy_str(q->id, sizeof(q->id), node_str(map_get(doc, qm, "id")));
+        q->type = parse_qtype(node_str(map_get(doc, qm, "type")));
+        copy_str(q->text, sizeof(q->text), node_str(map_get(doc, qm, "text")));
+        parse_rect(doc, map_get(doc, qm, "text_region"), &q->text_region);
+        parse_rect(doc, map_get(doc, qm, "region"), &q->open_region);
+        yaml_node_t *opts = map_get(doc, qm, "options");
+        if (opts && opts->type == YAML_SEQUENCE_NODE) {
+            size_t no = (size_t)(opts->data.sequence.items.top - opts->data.sequence.items.start);
+            q->options = calloc(no ? no : 1, sizeof(se_option_def_t));
+            if (!q->options) return SE_ERR_NOMEM;
+            q->option_count = no;
+            for (size_t j = 0; j < no; ++j) {
+                yaml_node_t *om = yaml_document_get_node(doc, opts->data.sequence.items.start[j]);
+                copy_str(q->options[j].value, sizeof(q->options[j].value),
+                         node_str(map_get(doc, om, "value")));
+                copy_str(q->options[j].kind, sizeof(q->options[j].kind),
+                         node_str(map_get(doc, om, "kind")));
+                parse_rect(doc, map_get(doc, om, "region"), &q->options[j].region);
+            }
+        }
+    }
+    return SE_OK;
+}
+
+static se_status_t parse_grid_blocks(yaml_document_t *doc, const yaml_node_t *seq,
+                                     se_page_template_t *pg) {
+    if (!seq || seq->type != YAML_SEQUENCE_NODE || pg->question_count > 0) return SE_OK;
+    size_t nb = (size_t)(seq->data.sequence.items.top - seq->data.sequence.items.start);
+    size_t total_q = 0;
+    for (size_t b = 0; b < nb; ++b) {
+        yaml_node_t *bm = yaml_document_get_node(doc, seq->data.sequence.items.start[b]);
+        int rows = node_int(map_get(doc, bm, "rows"), 0);
+        if (rows > 0) total_q += (size_t)rows;
+    }
+    if (total_q == 0) return SE_OK;
+    pg->questions = calloc(total_q, sizeof(se_question_def_t));
+    if (!pg->questions) return SE_ERR_NOMEM;
+    size_t qi = 0;
+    for (size_t b = 0; b < nb; ++b) {
+        yaml_node_t *bm = yaml_document_get_node(doc, seq->data.sequence.items.start[b]);
+        const char *pfx = node_str(map_get(doc, bm, "question_prefix"));
+        const char *ord = node_str(map_get(doc, bm, "row_order"));
+        const char *rev = node_str(map_get(doc, bm, "reversed_scale"));
+        int rows = node_int(map_get(doc, bm, "rows"), 0);
+        int cols = node_int(map_get(doc, bm, "cols"), 0);
+        yaml_node_t *orig = map_get(doc, bm, "origin"), *step = map_get(doc, bm, "step");
+        yaml_node_t *csz = map_get(doc, bm, "cell_size");
+        int ox = orig ? node_int(yaml_document_get_node(doc, orig->data.sequence.items.start[0]), 0) : 0;
+        int oy = orig ? node_int(yaml_document_get_node(doc, orig->data.sequence.items.start[1]), 0) : 0;
+        int sx = step ? node_int(yaml_document_get_node(doc, step->data.sequence.items.start[0]), 44) : 44;
+        int sy = step ? node_int(yaml_document_get_node(doc, step->data.sequence.items.start[1]), 44) : 44;
+        int cw = csz ? node_int(yaml_document_get_node(doc, csz->data.sequence.items.start[0]), 44) : 44;
+        int ch = csz ? node_int(yaml_document_get_node(doc, csz->data.sequence.items.start[1]), 44) : 44;
+        bool desc = ord && strcmp(ord, "descending") == 0;
+        bool is_rev = rev && strcmp(rev, "true") == 0;
+        for (int r = 0; r < rows; ++r) {
+            se_question_def_t *q = &pg->questions[qi++];
+            int num = desc ? (rows - r) : (r + 1);
+            snprintf(q->id, sizeof(q->id), "%s%d", pfx ? pfx : "Q", num);
+            q->type = SE_QTYPE_SINGLE_CHOICE;
+            q->options = calloc((size_t)(cols > 0 ? cols : 1), sizeof(se_option_def_t));
+            if (!q->options) return SE_ERR_NOMEM;
+            q->option_count = (size_t)cols;
+            for (int c = 0; c < cols; ++c) {
+                snprintf(q->options[c].value, sizeof(q->options[c].value), "%d",
+                         is_rev ? (cols - c) : (c + 1));
+                copy_str(q->options[c].kind, sizeof(q->options[c].kind), "checkbox");
+                q->options[c].region = (se_rect_t){ox + c * sx, oy + r * sy, cw, ch};
+            }
+        }
+    }
+    pg->question_count = qi;
+    return SE_OK;
+}
+
 se_status_t se_template_load_yaml(const char *path, se_template_t *out) {
     FILE *fp = NULL;
     yaml_parser_t parser;
@@ -112,6 +204,10 @@ se_status_t se_template_load_yaml(const char *path, se_template_t *out) {
         }
         st = parse_anchors(&doc, map_get(&doc, pm, "anchors"), pg);
         if (st != SE_OK) goto done;
+        st = parse_questions(&doc, map_get(&doc, pm, "questions"), pg);
+        if (st != SE_OK) goto done;
+        st = parse_grid_blocks(&doc, map_get(&doc, pm, "grid_blocks"), pg);
+        if (st != SE_OK) goto done;
     }
     st = se_template_validate(out);
 done:
@@ -130,6 +226,17 @@ se_status_t se_template_load_yaml(const char *path, se_template_t *out) {
 
 se_status_t se_template_validate(const se_template_t *tpl) {
     if (!tpl || !tpl->survey_id[0] || tpl->page_count == 0) return SE_ERR_INVALID_ARG;
+    for (size_t i = 0; i < tpl->page_count; ++i) {
+        const se_page_template_t *pg = &tpl->pages[i];
+        if (pg->width <= 0 || pg->height <= 0) return SE_ERR_INVALID_ARG;
+        for (size_t j = 0; j < pg->question_count; ++j) {
+            const se_question_def_t *q = &pg->questions[j];
+            if (!q->id[0]) return SE_ERR_INVALID_ARG;
+            if (q->type != SE_QTYPE_OPEN_TEXT && q->option_count == 0) return SE_ERR_INVALID_ARG;
+            if (q->type == SE_QTYPE_OPEN_TEXT && (q->open_region.w <= 0 || q->open_region.h <= 0))
+                return SE_ERR_INVALID_ARG;
+        }
+    }
     return SE_OK;
 }
 
