@@ -28,6 +28,10 @@ typedef struct {
 /* Image lifecycle */
 se_status_t se_image_alloc(se_image_t *img, int w, int h, int channels);
 void se_image_free(se_image_t *img);
+se_status_t se_image_load_file(const char *path, se_image_t *out);
+se_status_t se_image_save_png(const char *path, const se_image_t *img);
+se_status_t se_image_to_gray(const se_image_t *src, se_image_t *dst);
+se_status_t se_image_crop(const se_image_t *src, se_rect_t roi, se_image_t *dst);
 
 /* Schema & template */
 se_status_t se_template_load_yaml(const char *path, se_template_t *out);

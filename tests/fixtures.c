@@ -5,9 +5,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define STB_IMAGE_WRITE_IMPLEMENTATION
-#include "stb_image_write.h"
-
 static se_status_t write_minimal_pdf(const char *path, const char *stream_body, bool with_font) {
     FILE *fp = se_fopen_utf8(path, "wb");
     long off[6];
@@ -99,7 +96,5 @@ se_status_t se_fixture_make_checkbox_row(se_image_t *img, int cols, int cell_sz,
 }
 
 se_status_t se_fixture_save_png(const char *path, const se_image_t *img) {
-    if (!path || !img || !img->data) return SE_ERR_INVALID_ARG;
-    return stbi_write_png(path, img->width, img->height, img->channels,
-                          img->data, img->stride) ? SE_OK : SE_ERR_IO;
+    return se_image_save_png(path, img);
 }
