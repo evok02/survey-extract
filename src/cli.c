@@ -1,4 +1,5 @@
 #include "survey_extract/cli.h"
+#include "survey_extract/pipeline.h"
 #include "survey_extract/platform.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -76,6 +77,45 @@ se_status_t se_cli_parse(int argc, char **argv, se_cli_args_t *out) {
     return SE_OK;
 }
 
+static se_exit_code_t run_inspect(const se_cli_args_t *args) {
+    se_file_list_t files;
+    size_t ok = 0, fail = 0;
+    if (se_collect_inputs(args->inputs, args->input_count, &files) != SE_OK) {
+        return SE_EXIT_FATAL;
+    }
+    if (files.count == 0) {
+        fprintf(stderr, "error: no input files matched\n");
+        se_file_list_free(&files);
+        return SE_EXIT_ALL_FAILED;
+    }
+    for (size_t i = 0; i < files.count; ++i) {
+        se_doc_info_t info;
+        se_status_t st = se_ingest_probe(files.items[i], &info);
+        if (st != SE_OK) {
+            fail++;
+            fprintf(stderr, "error: %s: %s\n", files.items[i], se_status_str(st));
+            continue;
+        }
+        se_doc_kind_t kind = se_classify_document(files.items[i], &info);
+        if (args->cfg.json_logs) {
+            printf("{\"file\":\"%s\",\"kind\":\"%s\",\"pages\":%d,"
+                   "\"text_layer\":%s,\"acroform\":%s}\n",
+                   files.items[i], se_doc_kind_str(kind), info.page_count,
+                   info.has_text_layer ? "true" : "false",
+                   info.has_acroform ? "true" : "false");
+        } else {
+            printf("%s\t%s\tpages=%d\ttext=%s\tacroform=%s\n",
+                   files.items[i], se_doc_kind_str(kind), info.page_count,
+                   info.has_text_layer ? "yes" : "no",
+                   info.has_acroform ? "yes" : "no");
+        }
+        ok++;
+    }
+    se_file_list_free(&files);
+    if (ok == 0) return SE_EXIT_ALL_FAILED;
+    return fail > 0 ? SE_EXIT_PARTIAL : SE_EXIT_OK;
+}
+
 se_exit_code_t se_cli_execute(const se_cli_args_t *args) {
     if (!args) return SE_EXIT_FATAL;
     if (args->cmd == SE_CMD_HELP) {
@@ -86,6 +126,9 @@ se_exit_code_t se_cli_execute(const se_cli_args_t *args) {
         !se_path_exists(args->cfg.template_path)) {
         fprintf(stderr, "error: template not found: %s\n", args->cfg.template_path);
         return SE_EXIT_FATAL;
+    }
+    if (args->cmd == SE_CMD_INSPECT || (args->cmd == SE_CMD_RUN && args->cfg.dry_run)) {
+        return run_inspect(args);
     }
     fprintf(stderr, "survey-extract: command not yet implemented\n");
     return SE_EXIT_ALL_FAILED;
