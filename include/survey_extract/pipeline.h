@@ -43,6 +43,7 @@ se_status_t se_answer_validate(const se_answer_record_t *rec);
 se_status_t se_ingest_probe(const char *path, se_doc_info_t *out);
 se_status_t se_ingest_render_page(const char *path, int page_idx, int dpi, se_image_t *out);
 se_doc_kind_t se_classify_document(const char *path, const se_doc_info_t *info);
+const char *se_doc_kind_str(se_doc_kind_t kind);
 
 /* Preprocess & register */
 se_status_t se_preprocess_deskew(const se_image_t *src, se_image_t *dst, double *angle_deg);

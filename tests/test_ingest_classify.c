@@ -45,11 +45,22 @@ static int test_photo_png_routes_to_photo(void) {
     return SE_TEST_PASS;
 }
 
+static int test_render_pdf_page_rgb(void) {
+    const char *pdf = "tmp_render.pdf";
+    se_image_t img = {0};
+    SE_ASSERT_EQ_INT(se_fixture_write_born_digital_pdf(pdf, "Render test"), SE_OK);
+    SE_ASSERT_EQ_INT(se_ingest_render_page(pdf, 0, 144, &img), SE_OK);
+    SE_ASSERT(img.width > 1000 && img.height > 1500 && img.channels == 3);
+    se_image_free(&img);
+    return SE_TEST_PASS;
+}
+
 int main(void) {
     const se_test_case_t cases[] = {
         {"born_digital_routes_without_ocr", test_born_digital_routes_without_ocr},
         {"scanned_pdf_routes_to_cv", test_scanned_pdf_routes_to_cv},
-        {"photo_png_routes_to_photo", test_photo_png_routes_to_photo}
+        {"photo_png_routes_to_photo", test_photo_png_routes_to_photo},
+        {"render_pdf_page_rgb", test_render_pdf_page_rgb}
     };
     return se_run_suite("ingest_classify", cases, sizeof(cases) / sizeof(cases[0]));
 }
