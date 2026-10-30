@@ -48,6 +48,7 @@ add_library(survey_extract_core STATIC
     ${SE_PLATFORM_SRC}
     src/ingest/ingest.c
     src/ingest/image_io.c
+    src/ingest/born_digital.c
     src/classify/classify.c
     src/preprocess/preprocess.c
     src/register/register.c

@@ -44,6 +44,9 @@ se_status_t se_ingest_probe(const char *path, se_doc_info_t *out);
 se_status_t se_ingest_render_page(const char *path, int page_idx, int dpi, se_image_t *out);
 se_doc_kind_t se_classify_document(const char *path, const se_doc_info_t *info);
 const char *se_doc_kind_str(se_doc_kind_t kind);
+se_status_t se_extract_born_digital(const char *path, const se_template_t *tpl,
+                                    double review_threshold, se_form_result_t *out);
+void se_form_result_free(se_form_result_t *form);
 
 /* Preprocess & register */
 se_status_t se_preprocess_deskew(const se_image_t *src, se_image_t *dst, double *angle_deg);
