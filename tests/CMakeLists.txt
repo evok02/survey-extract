@@ -17,6 +17,7 @@ endfunction()
 
 se_add_test(test_schema fast test_schema.c)
 se_add_test(test_ingest_classify fast test_ingest_classify.c)
+se_add_test(test_born_digital fast test_born_digital.c)
 se_add_test(test_preprocess_register fast test_preprocess_register.c)
 se_add_test(test_omr_interpret fast test_omr_interpret.c)
 se_add_test(test_export_review fast test_export_review.c)

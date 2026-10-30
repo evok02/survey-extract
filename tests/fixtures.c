@@ -45,6 +45,50 @@ se_status_t se_fixture_write_born_digital_pdf(const char *path, const char *text
     return write_minimal_pdf(path, stream, true);
 }
 
+se_status_t se_fixture_write_acroform_pdf(const char *path, bool q1_ja,
+                                          bool q2_laufen, bool q2_radfahren,
+                                          const char *q3_text) {
+    FILE *fp = se_fopen_utf8(path, "wb");
+    long off[10];
+    char stream[512];
+    if (!fp) return SE_ERR_IO;
+    /* Coords mapped from health_survey_v1.yml (2480x3508 -> 595x842 PDF pts, bottom-up y) */
+    snprintf(stream, sizeof(stream), "BT /F1 12 Tf 55 560 Td (%s) Tj ET", q3_text ? q3_text : "");
+    fprintf(fp, "%%PDF-1.4\n");
+    off[1] = ftell(fp);
+    fprintf(fp, "1 0 obj\n<< /Type /Catalog /Pages 2 0 R "
+                "/AcroForm << /Fields [6 0 R 7 0 R 8 0 R] >> >>\nendobj\n");
+    off[2] = ftell(fp);
+    fprintf(fp, "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+    off[3] = ftell(fp);
+    fprintf(fp, "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+                "/Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R "
+                "/Annots [6 0 R 7 0 R 8 0 R] >>\nendobj\n");
+    off[4] = ftell(fp);
+    fprintf(fp, "4 0 obj\n<< /Length %zu >>\nstream\n%s\nendstream\nendobj\n",
+            strlen(stream), stream);
+    off[5] = ftell(fp);
+    fprintf(fp, "5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n");
+    off[6] = ftell(fp);
+    fprintf(fp, "6 0 obj\n<< /Type /Annot /Subtype /Widget /FT /Btn /T (Q1_Ja) "
+                "/Rect [48 708 60 720] /V /%s /AS /%s >>\nendobj\n",
+            q1_ja ? "Yes" : "Off", q1_ja ? "Yes" : "Off");
+    off[7] = ftell(fp);
+    fprintf(fp, "7 0 obj\n<< /Type /Annot /Subtype /Widget /FT /Btn /T (Q2_Laufen) "
+                "/Rect [48 646 60 658] /V /%s /AS /%s >>\nendobj\n",
+            q2_laufen ? "Yes" : "Off", q2_laufen ? "Yes" : "Off");
+    off[8] = ftell(fp);
+    fprintf(fp, "8 0 obj\n<< /Type /Annot /Subtype /Widget /FT /Btn /T (Q2_Radfahren) "
+                "/Rect [211 646 223 658] /V /%s /AS /%s >>\nendobj\n",
+            q2_radfahren ? "Yes" : "Off", q2_radfahren ? "Yes" : "Off");
+    long xref = ftell(fp);
+    fprintf(fp, "xref\n0 9\n0000000000 65535 f \n");
+    for (int i = 1; i <= 8; ++i) fprintf(fp, "%010ld 00000 n \n", off[i]);
+    fprintf(fp, "trailer\n<< /Size 9 /Root 1 0 R >>\nstartxref\n%ld\n%%%%EOF\n", xref);
+    fclose(fp);
+    return SE_OK;
+}
+
 se_status_t se_fixture_write_scanned_pdf(const char *path, int w, int h) {
     char stream[256];
     if (!path || w <= 0 || h <= 0) return SE_ERR_INVALID_ARG;
