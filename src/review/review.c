@@ -1,11 +1,75 @@
+#include "cJSON.h"
 #include "survey_extract/pipeline.h"
+#include "survey_extract/platform.h"
+#include <stdio.h>
+
+static void html_escape(FILE *fp, const char *s) {
+    for (const char *p = s ? s : ""; *p; ++p) {
+        if (*p == '&') fputs("&amp;", fp);
+        else if (*p == '<') fputs("&lt;", fp);
+        else if (*p == '>') fputs("&gt;", fp);
+        else if (*p == '"') fputs("&quot;", fp);
+        else fputc(*p, fp);
+    }
+}
 
 se_status_t se_review_write_sidecar(const char *path, const se_form_result_t *forms, size_t n) {
-    (void)path; (void)forms; (void)n;
-    return SE_ERR_NOT_IMPLEMENTED;
+    if (!path || (!forms && n > 0)) return SE_ERR_INVALID_ARG;
+    cJSON *root = cJSON_CreateObject();
+    cJSON *items = cJSON_AddArrayToObject(root, "items");
+    size_t flagged = 0;
+    for (size_t i = 0; i < n; ++i) {
+        for (size_t j = 0; j < forms[i].answer_count; ++j) {
+            const se_answer_record_t *a = &forms[i].answers[j];
+            if (!a->needs_review) continue;
+            cJSON *it = cJSON_CreateObject();
+            cJSON_AddStringToObject(it, "respondent_id", a->respondent_id);
+            cJSON_AddStringToObject(it, "source_file", a->source_file);
+            cJSON_AddNumberToObject(it, "page", a->page);
+            cJSON_AddStringToObject(it, "question_id", a->question_id);
+            cJSON_AddStringToObject(it, "value", a->value);
+            cJSON_AddStringToObject(it, "raw", a->raw);
+            cJSON_AddNumberToObject(it, "confidence", a->confidence);
+            cJSON_AddStringToObject(it, "method", a->provenance.method);
+            cJSON_AddItemToArray(items, it);
+            flagged++;
+        }
+    }
+    cJSON_AddNumberToObject(root, "flagged_count", (double)flagged);
+    char *txt = cJSON_Print(root);
+    cJSON_Delete(root);
+    if (!txt) return SE_ERR_NOMEM;
+    FILE *fp = se_fopen_utf8(path, "wb");
+    if (!fp) { cJSON_free(txt); return SE_ERR_IO; }
+    fputs(txt, fp);
+    fputc('\n', fp);
+    fclose(fp);
+    cJSON_free(txt);
+    return SE_OK;
 }
 
 se_status_t se_review_write_html(const char *path, const se_form_result_t *forms, size_t n) {
-    (void)path; (void)forms; (void)n;
-    return SE_ERR_NOT_IMPLEMENTED;
+    if (!path || (!forms && n > 0)) return SE_ERR_INVALID_ARG;
+    FILE *fp = se_fopen_utf8(path, "wb");
+    if (!fp) return SE_ERR_IO;
+    fputs("<!doctype html><meta charset=\"utf-8\"><title>SurveyExtract Review</title>"
+          "<style>body{font-family:sans-serif;margin:2rem}table{border-collapse:collapse}"
+          "th,td{border:1px solid #ccc;padding:6px 10px}</style>"
+          "<h1>Human Review Queue</h1><table><thead><tr>"
+          "<th>Respondent</th><th>Page</th><th>Question</th><th>Value</th>"
+          "<th>Confidence</th><th>Raw</th></tr></thead><tbody>\n", fp);
+    for (size_t i = 0; i < n; ++i) {
+        for (size_t j = 0; j < forms[i].answer_count; ++j) {
+            const se_answer_record_t *a = &forms[i].answers[j];
+            if (!a->needs_review) continue;
+            fputs("<tr><td>", fp); html_escape(fp, a->respondent_id);
+            fprintf(fp, "</td><td>%d</td><td>", a->page); html_escape(fp, a->question_id);
+            fputs("</td><td>", fp); html_escape(fp, a->value);
+            fprintf(fp, "</td><td>%.2f</td><td>", a->confidence); html_escape(fp, a->raw);
+            fputs("</td></tr>\n", fp);
+        }
+    }
+    fputs("</tbody></table>\n", fp);
+    fclose(fp);
+    return SE_OK;
 }
