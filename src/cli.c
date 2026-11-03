@@ -1,3 +1,4 @@
+#include "cJSON.h"
 #include "survey_extract/cli.h"
 #include "survey_extract/pipeline.h"
 #include "survey_extract/platform.h"
@@ -187,6 +188,62 @@ static se_exit_code_t run_pipeline(const se_cli_args_t *args) {
     return fail > 0 ? SE_EXIT_PARTIAL : SE_EXIT_OK;
 }
 
+static bool template_has_qid(const se_template_t *tpl, const char *qid) {
+    for (size_t p = 0; p < tpl->page_count; ++p) {
+        for (size_t q = 0; q < tpl->pages[p].question_count; ++q) {
+            if (strcmp(tpl->pages[p].questions[q].id, qid) == 0) return true;
+        }
+    }
+    return false;
+}
+
+static se_exit_code_t run_validate(const se_cli_args_t *args) {
+    se_template_t tpl;
+    if (se_template_load_yaml(args->cfg.template_path, &tpl) != SE_OK) return SE_EXIT_FATAL;
+    FILE *fp = se_fopen_utf8(args->inputs[0], "rb");
+    if (!fp) { se_template_free(&tpl); return SE_EXIT_FATAL; }
+    fseek(fp, 0, SEEK_END);
+    long sz = ftell(fp);
+    fseek(fp, 0, SEEK_SET);
+    char *buf = sz > 0 ? malloc((size_t)sz + 1) : NULL;
+    if (!buf || fread(buf, 1, (size_t)sz, fp) != (size_t)sz) {
+        free(buf); fclose(fp); se_template_free(&tpl); return SE_EXIT_FATAL;
+    }
+    buf[sz] = '\0';
+    fclose(fp);
+
+    cJSON *root = cJSON_Parse(buf);
+    free(buf);
+    if (!root || !cJSON_IsArray(root)) {
+        cJSON_Delete(root); se_template_free(&tpl); return SE_EXIT_FATAL;
+    }
+    bool valid = true;
+    const cJSON *form = NULL;
+    cJSON_ArrayForEach(form, root) {
+        const cJSON *answers = cJSON_GetObjectItemCaseSensitive(form, "answers");
+        if (!cJSON_IsArray(answers)) { valid = false; break; }
+        const cJSON *a = NULL;
+        cJSON_ArrayForEach(a, answers) {
+            const cJSON *qid = cJSON_GetObjectItemCaseSensitive(a, "question_id");
+            const cJSON *raw = cJSON_GetObjectItemCaseSensitive(a, "raw");
+            const cJSON *conf = cJSON_GetObjectItemCaseSensitive(a, "confidence");
+            const cJSON *prov = cJSON_GetObjectItemCaseSensitive(a, "provenance");
+            const cJSON *meth = prov ? cJSON_GetObjectItemCaseSensitive(prov, "method") : NULL;
+            if (!cJSON_IsString(qid) || !template_has_qid(&tpl, qid->valuestring) ||
+                !cJSON_IsString(raw) || !raw->valuestring[0] || !cJSON_IsNumber(conf) ||
+                conf->valuedouble < 0.0 || conf->valuedouble > 1.0 ||
+                !cJSON_IsString(meth) || !meth->valuestring[0]) {
+                valid = false;
+                break;
+            }
+        }
+        if (!valid) break;
+    }
+    cJSON_Delete(root);
+    se_template_free(&tpl);
+    return valid ? SE_EXIT_OK : SE_EXIT_FATAL;
+}
+
 se_exit_code_t se_cli_execute(const se_cli_args_t *args) {
     if (!args) return SE_EXIT_FATAL;
     if (args->cmd == SE_CMD_HELP) {
@@ -202,6 +259,6 @@ se_exit_code_t se_cli_execute(const se_cli_args_t *args) {
         return run_inspect(args);
     }
     if (args->cmd == SE_CMD_RUN) return run_pipeline(args);
-    fprintf(stderr, "survey-extract: command not yet implemented\n");
-    return SE_EXIT_ALL_FAILED;
+    if (args->cmd == SE_CMD_VALIDATE) return run_validate(args);
+    return SE_EXIT_FATAL;
 }
