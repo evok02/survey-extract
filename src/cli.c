@@ -116,6 +116,77 @@ static se_exit_code_t run_inspect(const se_cli_args_t *args) {
     return fail > 0 ? SE_EXIT_PARTIAL : SE_EXIT_OK;
 }
 
+static se_exit_code_t run_pipeline(const se_cli_args_t *args) {
+    se_template_t tpl;
+    se_file_list_t files;
+    if (se_template_load_yaml(args->cfg.template_path, &tpl) != SE_OK) {
+        fprintf(stderr, "error: invalid template: %s\n", args->cfg.template_path);
+        return SE_EXIT_FATAL;
+    }
+    if (se_collect_inputs(args->inputs, args->input_count, &files) != SE_OK) {
+        se_template_free(&tpl);
+        return SE_EXIT_FATAL;
+    }
+    if (files.count == 0) {
+        se_file_list_free(&files);
+        se_template_free(&tpl);
+        return SE_EXIT_ALL_FAILED;
+    }
+    if (se_mkdir_p(args->cfg.out_path) != SE_OK) {
+        se_file_list_free(&files);
+        se_template_free(&tpl);
+        return SE_EXIT_FATAL;
+    }
+    se_form_result_t *forms = calloc(files.count, sizeof(se_form_result_t));
+    if (!forms) {
+        se_file_list_free(&files);
+        se_template_free(&tpl);
+        return SE_EXIT_FATAL;
+    }
+    size_t ok = 0, fail = 0;
+    for (size_t i = 0; i < files.count; ++i) {
+        se_doc_info_t info;
+        if (se_ingest_probe(files.items[i], &info) != SE_OK) { fail++; continue; }
+        se_doc_kind_t kind = se_classify_document(files.items[i], &info);
+        if (kind == SE_DOC_BORN_DIGITAL &&
+            se_extract_born_digital(files.items[i], &tpl, args->cfg.review_threshold,
+                                    &forms[ok]) == SE_OK) {
+            ok++;
+        } else {
+            fprintf(stderr, "warn: unsupported/unimplemented route for %s (%s)\n",
+                    files.items[i], se_doc_kind_str(kind));
+            fail++;
+        }
+    }
+    char out_file[512];
+    if (ok > 0) {
+        if ((args->cfg.formats & SE_FMT_CSV) &&
+            se_path_join(out_file, sizeof(out_file), args->cfg.out_path, "results.csv") == SE_OK) {
+            se_export_csv(out_file, forms, ok);
+        }
+        if ((args->cfg.formats & SE_FMT_JSON) &&
+            se_path_join(out_file, sizeof(out_file), args->cfg.out_path, "results.json") == SE_OK) {
+            se_export_json(out_file, forms, ok);
+        }
+        if (se_path_join(out_file, sizeof(out_file), args->cfg.out_path, "review.json") == SE_OK) {
+            se_review_write_sidecar(out_file, forms, ok);
+        }
+        if (args->cfg.report == SE_REPORT_HTML) {
+            const char *rdir = args->cfg.review_dir[0] ? args->cfg.review_dir : args->cfg.out_path;
+            se_mkdir_p(rdir);
+            if (se_path_join(out_file, sizeof(out_file), rdir, "review.html") == SE_OK) {
+                se_review_write_html(out_file, forms, ok);
+            }
+        }
+    }
+    for (size_t i = 0; i < ok; ++i) se_form_result_free(&forms[i]);
+    free(forms);
+    se_file_list_free(&files);
+    se_template_free(&tpl);
+    if (ok == 0) return SE_EXIT_ALL_FAILED;
+    return fail > 0 ? SE_EXIT_PARTIAL : SE_EXIT_OK;
+}
+
 se_exit_code_t se_cli_execute(const se_cli_args_t *args) {
     if (!args) return SE_EXIT_FATAL;
     if (args->cmd == SE_CMD_HELP) {
@@ -130,6 +201,7 @@ se_exit_code_t se_cli_execute(const se_cli_args_t *args) {
     if (args->cmd == SE_CMD_INSPECT || (args->cmd == SE_CMD_RUN && args->cfg.dry_run)) {
         return run_inspect(args);
     }
+    if (args->cmd == SE_CMD_RUN) return run_pipeline(args);
     fprintf(stderr, "survey-extract: command not yet implemented\n");
     return SE_EXIT_ALL_FAILED;
 }
