@@ -99,7 +99,98 @@ se_status_t se_preprocess_binarize(const se_image_t *src, se_image_t *dst) {
     return SE_OK;
 }
 
+se_status_t se_preprocess_rotate_90(const se_image_t *src, int deg, se_image_t *dst) {
+    if (!src || !src->data || !dst) return SE_ERR_INVALID_ARG;
+    int rot = ((deg % 360) + 360) % 360;
+    if (rot != 0 && rot != 90 && rot != 180 && rot != 270) return SE_ERR_INVALID_ARG;
+    int dw = (rot == 90 || rot == 270) ? src->height : src->width;
+    int dh = (rot == 90 || rot == 270) ? src->width : src->height;
+    se_status_t st = se_image_alloc(dst, dw, dh, src->channels);
+    if (st != SE_OK) return st;
+    for (int y = 0; y < src->height; ++y) {
+        for (int x = 0; x < src->width; ++x) {
+            int nx = x, ny = y;
+            if (rot == 90) { nx = src->height - 1 - y; ny = x; }
+            else if (rot == 180) { nx = src->width - 1 - x; ny = src->height - 1 - y; }
+            else if (rot == 270) { nx = y; ny = src->width - 1 - x; }
+            memcpy(dst->data + ny * dst->stride + nx * dst->channels,
+                   src->data + y * src->stride + x * src->channels, (size_t)src->channels);
+        }
+    }
+    return SE_OK;
+}
+
+static double score_projection_angle(const se_image_t *bin, double deg, int step) {
+    double rad = deg * 3.14159265358979323846 / 180.0;
+    double c = cos(rad), s = sin(rad);
+    double cx = 0.5 * bin->width, cy = 0.5 * bin->height;
+    int h = bin->height;
+    double *proj = calloc((size_t)h, sizeof(double));
+    if (!proj) return 0.0;
+    for (int y = 0; y < bin->height; y += step) {
+        const uint8_t *row = bin->data + y * bin->stride;
+        for (int x = 0; x < bin->width; x += step) {
+            if (row[x] < 128) {
+                int yr = (int)floor(-(x - cx) * s + (y - cy) * c + cy + 0.5);
+                if (yr >= 0 && yr < h) proj[yr] += 1.0;
+            }
+        }
+    }
+    double energy = 0.0;
+    for (int y = 0; y < h; ++y) energy += proj[y] * proj[y];
+    free(proj);
+    return energy;
+}
+
+static se_status_t rotate_bilinear(const se_image_t *src, double deg, se_image_t *dst) {
+    se_status_t st = se_image_alloc(dst, src->width, src->height, src->channels);
+    if (st != SE_OK) return st;
+    memset(dst->data, 255, (size_t)dst->stride * (size_t)dst->height);
+    double rad = -deg * 3.14159265358979323846 / 180.0;
+    double c = cos(rad), s = sin(rad);
+    double cx = 0.5 * src->width, cy = 0.5 * src->height;
+    for (int y = 0; y < dst->height; ++y) {
+        for (int x = 0; x < dst->width; ++x) {
+            double sx = (x - cx) * c - (y - cy) * s + cx;
+            double sy = (x - cx) * s + (y - cy) * c + cy;
+            int x0 = (int)floor(sx), y0 = (int)floor(sy);
+            if (x0 < 0 || y0 < 0 || x0 + 1 >= src->width || y0 + 1 >= src->height) continue;
+            double fx = sx - x0, fy = sy - y0;
+            uint8_t *dp = dst->data + y * dst->stride + x * dst->channels;
+            for (int ch = 0; ch < src->channels; ++ch) {
+                double p00 = src->data[y0 * src->stride + x0 * src->channels + ch];
+                double p10 = src->data[y0 * src->stride + (x0 + 1) * src->channels + ch];
+                double p01 = src->data[(y0 + 1) * src->stride + x0 * src->channels + ch];
+                double p11 = src->data[(y0 + 1) * src->stride + (x0 + 1) * src->channels + ch];
+                double v = (p00 * (1.0 - fx) + p10 * fx) * (1.0 - fy)
+                         + (p01 * (1.0 - fx) + p11 * fx) * fy;
+                dp[ch] = (uint8_t)(v < 0.0 ? 0 : (v > 255.0 ? 255 : v + 0.5));
+            }
+        }
+    }
+    return SE_OK;
+}
+
 se_status_t se_preprocess_deskew(const se_image_t *src, se_image_t *dst, double *angle_deg) {
-    (void)src; (void)dst; (void)angle_deg;
-    return SE_ERR_NOT_IMPLEMENTED;
+    if (!src || !src->data || !dst) return SE_ERR_INVALID_ARG;
+    se_image_t bin = {0};
+    se_status_t st = se_preprocess_binarize(src, &bin);
+    if (st != SE_OK) return st;
+
+    int step = src->width > 1200 ? 3 : 1;
+    double best_a = 0.0, best_score = score_projection_angle(&bin, 0.0, step);
+    for (double a = -5.0; a <= 5.01; a += 0.5) {
+        double sc = score_projection_angle(&bin, a, step);
+        if (sc > best_score) { best_score = sc; best_a = a; }
+    }
+    double lo = best_a - 0.6, hi = best_a + 0.6;
+    for (double a = lo; a <= hi + 0.01; a += 0.1) {
+        double sc = score_projection_angle(&bin, a, step);
+        if (sc > best_score) { best_score = sc; best_a = a; }
+    }
+    se_image_free(&bin);
+    if (fabs(best_a) < 0.15) best_a = 0.0;
+    if (angle_deg) *angle_deg = best_a;
+    if (best_a == 0.0) return se_preprocess_rotate_90(src, 0, dst);
+    return rotate_bilinear(src, best_a, dst);
 }

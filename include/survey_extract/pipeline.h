@@ -51,6 +51,7 @@ void se_form_result_free(se_form_result_t *form);
 /* Preprocess & register */
 se_status_t se_preprocess_deskew(const se_image_t *src, se_image_t *dst, double *angle_deg);
 se_status_t se_preprocess_binarize(const se_image_t *src, se_image_t *dst);
+se_status_t se_preprocess_rotate_90(const se_image_t *src, int deg, se_image_t *dst);
 se_status_t se_register_page(const se_image_t *ref, const se_image_t *scan,
                              se_image_t *aligned, se_reg_result_t *res);
 
