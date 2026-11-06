@@ -54,6 +54,7 @@ se_status_t se_preprocess_binarize(const se_image_t *src, se_image_t *dst);
 se_status_t se_preprocess_rotate_90(const se_image_t *src, int deg, se_image_t *dst);
 se_status_t se_register_page(const se_image_t *ref, const se_image_t *scan,
                              se_image_t *aligned, se_reg_result_t *res);
+double se_register_confidence_factor(double residual);
 
 /* OMR, OCR & interpret */
 se_status_t se_omr_score_box(const se_image_t *img, se_rect_t box, se_omr_score_t *out);

@@ -55,6 +55,39 @@ static se_status_t resize_nearest(const se_image_t *src, int dw, int dh, se_imag
     return SE_OK;
 }
 
+static double compute_residual(const se_image_t *ref_bin, const se_image_t *scan_bin,
+                               int dx, int dy) {
+    size_t ref_ink = 0, missed = 0;
+    int w = ref_bin->width, h = ref_bin->height;
+    for (int y = 0; y < h; ++y) {
+        const uint8_t *rrow = ref_bin->data + y * ref_bin->stride;
+        for (int x = 0; x < w; ++x) {
+            if (rrow[x] >= 128) continue;
+            ref_ink++;
+            bool hit = false;
+            for (int oy = -1; oy <= 1 && !hit; ++oy) {
+                int sy = y - dy + oy;
+                if (sy < 0 || sy >= h) continue;
+                for (int ox = -1; ox <= 1; ++ox) {
+                    int sx = x - dx + ox;
+                    if (sx >= 0 && sx < w && scan_bin->data[sy * scan_bin->stride + sx] < 128) {
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+            if (!hit) missed++;
+        }
+    }
+    return ref_ink > 0 ? (double)missed / (double)ref_ink : 0.0;
+}
+
+double se_register_confidence_factor(double residual) {
+    if (residual <= 0.15) return 1.0;
+    if (residual >= 0.85) return 0.25;
+    return 1.0 - (residual - 0.15) * (0.75 / 0.70);
+}
+
 se_status_t se_register_page(const se_image_t *ref, const se_image_t *scan,
                              se_image_t *aligned, se_reg_result_t *res) {
     if (!ref || !ref->data || !scan || !scan->data || !aligned) return SE_ERR_INVALID_ARG;
@@ -107,7 +140,7 @@ se_status_t se_register_page(const se_image_t *ref, const se_image_t *scan,
             res->dx = (double)dx;
             res->dy = (double)dy;
             res->angle_deg = 0.0;
-            res->residual = 0.0;
+            res->residual = compute_residual(&ref_bin, &scan_bin, dx, dy);
         }
     }
     se_image_free(&scaled);
