@@ -51,10 +51,52 @@ static int test_single_choice_clean_vs_strike(void) {
     return SE_TEST_PASS;
 }
 
+static void draw_mark(se_image_t *img, int col, uint8_t ink) {
+    int x0 = 24 + col * 68, y0 = 24;
+    for (int d = 6; d < 38; ++d) {
+        for (int t = -1; t <= 1; ++t) {
+            img->data[(y0 + d + t) * img->stride + (x0 + d)] = ink;
+            img->data[(y0 + d + t) * img->stride + (x0 + 43 - d)] = ink;
+        }
+    }
+}
+
+static int test_blank_faint_double_and_multi(void) {
+    se_option_def_t opts[4];
+    se_question_def_t q = make_q1(opts);
+    se_image_t blank, faint, dbl;
+    se_answer_record_t rb, rf, rd, rm;
+
+    SE_ASSERT_EQ_INT(se_fixture_make_checkbox_row(&blank, 4, 44, -1, false, false, 0, 0), SE_OK);
+    SE_ASSERT_EQ_INT(se_interpret_single_choice(&blank, &q, 0.85, &rb), SE_OK);
+    SE_ASSERT_EQ_STR(rb.value, "");
+    SE_ASSERT(rb.needs_review);
+    se_image_free(&blank);
+
+    SE_ASSERT_EQ_INT(se_fixture_make_checkbox_row(&faint, 4, 44, 2, true, false, 0, 0), SE_OK);
+    SE_ASSERT_EQ_INT(se_interpret_single_choice(&faint, &q, 0.85, &rf), SE_OK);
+    SE_ASSERT_EQ_STR(rf.value, "2");
+    SE_ASSERT(rf.needs_review);
+    se_image_free(&faint);
+
+    SE_ASSERT_EQ_INT(se_fixture_make_checkbox_row(&dbl, 4, 44, 0, false, false, 0, 0), SE_OK);
+    draw_mark(&dbl, 2, 25);
+    SE_ASSERT_EQ_INT(se_interpret_single_choice(&dbl, &q, 0.85, &rd), SE_OK);
+    SE_ASSERT(rd.needs_review && rd.confidence <= 0.56);
+
+    q.type = SE_QTYPE_MULTI_CHOICE;
+    SE_ASSERT_EQ_INT(se_interpret_multi_choice(&dbl, &q, 0.85, &rm), SE_OK);
+    SE_ASSERT_EQ_STR(rm.value, "4;2");
+    SE_ASSERT(!rm.needs_review);
+    se_image_free(&dbl);
+    return SE_TEST_PASS;
+}
+
 int main(void) {
     const se_test_case_t cases[] = {
         {"omr_fill_separation", test_omr_fill_separation},
-        {"single_choice_clean_vs_strike", test_single_choice_clean_vs_strike}
+        {"single_choice_clean_vs_strike", test_single_choice_clean_vs_strike},
+        {"blank_faint_double_and_multi", test_blank_faint_double_and_multi}
     };
     return se_run_suite("omr_interpret", cases, sizeof(cases) / sizeof(cases[0]));
 }
