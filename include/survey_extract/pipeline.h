@@ -60,6 +60,8 @@ double se_register_confidence_factor(double residual);
 se_status_t se_omr_score_box(const se_image_t *img, se_rect_t box, se_omr_score_t *out);
 se_status_t se_interpret_single_choice(const se_image_t *img, const se_question_def_t *q,
                                        double threshold, se_answer_record_t *out);
+se_status_t se_interpret_multi_choice(const se_image_t *img, const se_question_def_t *q,
+                                      double threshold, se_answer_record_t *out);
 se_status_t se_ocr_region(const se_image_t *img, se_rect_t roi, const char *lang,
                           char *text_out, size_t text_cap, double *conf_out);
 
