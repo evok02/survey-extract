@@ -18,6 +18,26 @@ static void trim_copy(const char *src, char *dst, size_t cap) {
     dst[n] = '\0';
 }
 
+bool se_ocr_resolve_tessdata(const char *override_dir, char *out, size_t cap) {
+    const char *env = getenv("TESSDATA_PREFIX");
+    const char *candidates[6] = {
+        override_dir, env, "tessdata", "../tessdata",
+        "/usr/share/tessdata", "/usr/share/tesseract-ocr/5/tessdata"
+    };
+    if (!out || cap == 0) return false;
+    out[0] = '\0';
+    for (size_t i = 0; i < 6; ++i) {
+        if (candidates[i] && candidates[i][0] && se_path_is_dir(candidates[i])) {
+            size_t n = strlen(candidates[i]);
+            if (n >= cap) n = cap - 1;
+            memcpy(out, candidates[i], n);
+            out[n] = '\0';
+            return true;
+        }
+    }
+    return false;
+}
+
 se_status_t se_ocr_region(const se_image_t *img, se_rect_t roi, const char *lang,
                           char *text_out, size_t text_cap, double *conf_out) {
     if (!img || !img->data || !text_out || text_cap == 0) return SE_ERR_INVALID_ARG;
@@ -36,8 +56,8 @@ se_status_t se_ocr_region(const se_image_t *img, se_rect_t roi, const char *lang
     TessBaseAPI *api = TessBaseAPICreate();
     if (!api) { se_image_free(&crop); return SE_ERR_NOMEM; }
 
-    const char *dp = getenv("TESSDATA_PREFIX");
-    if (!dp && se_path_is_dir("tessdata")) dp = "tessdata";
+    char dp_buf[512];
+    const char *dp = se_ocr_resolve_tessdata(NULL, dp_buf, sizeof(dp_buf)) ? dp_buf : NULL;
     const char *use_lang = (lang && lang[0]) ? lang : "deu+eng";
     if (TessBaseAPIInit3(api, dp, use_lang) != 0) {
         TessBaseAPIDelete(api);

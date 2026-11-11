@@ -64,6 +64,7 @@ se_status_t se_interpret_multi_choice(const se_image_t *img, const se_question_d
                                       double threshold, se_answer_record_t *out);
 se_status_t se_ocr_region(const se_image_t *img, se_rect_t roi, const char *lang,
                           char *text_out, size_t text_cap, double *conf_out);
+bool se_ocr_resolve_tessdata(const char *override_dir, char *out, size_t cap);
 
 /* Review & export */
 se_status_t se_export_csv(const char *path, const se_form_result_t *forms, size_t n);
