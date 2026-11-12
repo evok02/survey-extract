@@ -56,6 +56,7 @@ typedef struct {
 typedef struct {
     se_rect_t bbox;
     char method[32];
+    char crop_path[260];
 } se_provenance_t;
 
 typedef struct {

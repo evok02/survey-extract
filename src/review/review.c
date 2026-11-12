@@ -13,6 +13,23 @@ static void html_escape(FILE *fp, const char *s) {
     }
 }
 
+se_status_t se_review_save_crop(const se_image_t *img, se_rect_t roi, const char *review_dir,
+                                const char *respondent_id, const char *qid,
+                                char *rel_path_out, size_t cap) {
+    if (!img || !img->data || !review_dir || !respondent_id || !qid) return SE_ERR_INVALID_ARG;
+    if (se_mkdir_p(review_dir) != SE_OK) return SE_ERR_IO;
+    se_image_t crop = {0};
+    se_status_t st = se_image_crop(img, roi, &crop);
+    if (st != SE_OK) return st;
+    char fname[128], full[512];
+    snprintf(fname, sizeof(fname), "%s_%s.png", respondent_id, qid);
+    st = se_path_join(full, sizeof(full), review_dir, fname);
+    if (st == SE_OK) st = se_image_save_png(full, &crop);
+    se_image_free(&crop);
+    if (st == SE_OK && rel_path_out && cap > 0) snprintf(rel_path_out, cap, "%s", fname);
+    return st;
+}
+
 se_status_t se_review_write_sidecar(const char *path, const se_form_result_t *forms, size_t n) {
     if (!path || (!forms && n > 0)) return SE_ERR_INVALID_ARG;
     cJSON *root = cJSON_CreateObject();

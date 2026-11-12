@@ -93,3 +93,28 @@ se_status_t se_interpret_multi_choice(const se_image_t *img, const se_question_d
     snprintf(out->raw, sizeof(out->raw), "marks=%d%s", hits, any_struck ? ";strike" : "");
     return SE_OK;
 }
+
+se_status_t se_interpret_open_text(const se_image_t *img, const se_question_def_t *q,
+                                   const char *review_dir, const char *respondent_id,
+                                   se_answer_record_t *out) {
+    if (!img || !q || !out) return SE_ERR_INVALID_ARG;
+    memset(out, 0, sizeof(*out));
+    snprintf(out->question_id, sizeof(out->question_id), "%s", q->id);
+    if (respondent_id) snprintf(out->respondent_id, sizeof(out->respondent_id), "%s", respondent_id);
+    out->type = SE_QTYPE_OPEN_TEXT;
+    out->confidence = 0.0;
+    out->needs_review = true;
+    out->provenance.bbox = q->open_region;
+    snprintf(out->provenance.method, sizeof(out->provenance.method), "crop");
+    if (review_dir && review_dir[0] && respondent_id && respondent_id[0]) {
+        se_status_t st = se_review_save_crop(img, q->open_region, review_dir, respondent_id,
+                                             q->id, out->provenance.crop_path,
+                                             sizeof(out->provenance.crop_path));
+        if (st == SE_OK) {
+            snprintf(out->raw, sizeof(out->raw), "crop=%s", out->provenance.crop_path);
+            return SE_OK;
+        }
+    }
+    snprintf(out->raw, sizeof(out->raw), "open_text_flagged");
+    return SE_OK;
+}
