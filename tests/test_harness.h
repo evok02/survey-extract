@@ -43,9 +43,10 @@ typedef struct {
 } while (0)
 
 #define SE_ASSERT_EQ_STR(a, b) do { \
-    if (!(a) || !(b) || strcmp((a), (b)) != 0) { \
+    const char *_sa = (a), *_sb = (b); \
+    if (!_sa || !_sb || strcmp(_sa, _sb) != 0) { \
         fprintf(stderr, "  FAIL %s:%d: \"%s\" != \"%s\"\n", \
-                __FILE__, __LINE__, (a) ? (a) : "(null)", (b) ? (b) : "(null)"); \
+                __FILE__, __LINE__, _sa ? _sa : "(null)", _sb ? _sb : "(null)"); \
         return SE_TEST_FAIL; \
     } \
 } while (0)

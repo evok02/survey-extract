@@ -111,7 +111,7 @@ se_status_t se_interpret_open_text(const se_image_t *img, const se_question_def_
                                              q->id, out->provenance.crop_path,
                                              sizeof(out->provenance.crop_path));
         if (st == SE_OK) {
-            snprintf(out->raw, sizeof(out->raw), "crop=%s", out->provenance.crop_path);
+            snprintf(out->raw, sizeof(out->raw), "crop=%.118s", out->provenance.crop_path);
             return SE_OK;
         }
     }

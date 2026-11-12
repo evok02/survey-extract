@@ -48,6 +48,9 @@ se_status_t se_review_write_sidecar(const char *path, const se_form_result_t *fo
             cJSON_AddStringToObject(it, "raw", a->raw);
             cJSON_AddNumberToObject(it, "confidence", a->confidence);
             cJSON_AddStringToObject(it, "method", a->provenance.method);
+            if (a->provenance.crop_path[0]) {
+                cJSON_AddStringToObject(it, "crop_path", a->provenance.crop_path);
+            }
             cJSON_AddItemToArray(items, it);
             flagged++;
         }
@@ -74,7 +77,7 @@ se_status_t se_review_write_html(const char *path, const se_form_result_t *forms
           "th,td{border:1px solid #ccc;padding:6px 10px}</style>"
           "<h1>Human Review Queue</h1><table><thead><tr>"
           "<th>Respondent</th><th>Page</th><th>Question</th><th>Value</th>"
-          "<th>Confidence</th><th>Raw</th></tr></thead><tbody>\n", fp);
+          "<th>Confidence</th><th>Raw</th><th>Crop</th></tr></thead><tbody>\n", fp);
     for (size_t i = 0; i < n; ++i) {
         for (size_t j = 0; j < forms[i].answer_count; ++j) {
             const se_answer_record_t *a = &forms[i].answers[j];
@@ -83,6 +86,11 @@ se_status_t se_review_write_html(const char *path, const se_form_result_t *forms
             fprintf(fp, "</td><td>%d</td><td>", a->page); html_escape(fp, a->question_id);
             fputs("</td><td>", fp); html_escape(fp, a->value);
             fprintf(fp, "</td><td>%.2f</td><td>", a->confidence); html_escape(fp, a->raw);
+            fputs("</td><td>", fp);
+            if (a->provenance.crop_path[0]) {
+                fputs("<img src=\"", fp); html_escape(fp, a->provenance.crop_path);
+                fputs("\" style=\"max-height:64px\">", fp);
+            }
             fputs("</td></tr>\n", fp);
         }
     }
