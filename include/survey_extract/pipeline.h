@@ -46,6 +46,9 @@ se_doc_kind_t se_classify_document(const char *path, const se_doc_info_t *info);
 const char *se_doc_kind_str(se_doc_kind_t kind);
 se_status_t se_extract_born_digital(const char *path, const se_template_t *tpl,
                                     double review_threshold, se_form_result_t *out);
+se_status_t se_extract_scanned_form(const char *path, se_doc_kind_t kind,
+                                    const se_template_t *tpl, const se_config_t *cfg,
+                                    se_form_result_t *out);
 void se_form_result_free(se_form_result_t *form);
 
 /* Preprocess & register */

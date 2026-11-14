@@ -58,6 +58,7 @@ add_library(survey_extract_core STATIC
     src/schema/template_yaml.c
     src/export/export.c
     src/review/review.c
+    src/pipeline_scan.c
     src/cli.c
 )
 target_include_directories(survey_extract_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")

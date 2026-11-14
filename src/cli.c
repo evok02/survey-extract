@@ -153,8 +153,12 @@ static se_exit_code_t run_pipeline(const se_cli_args_t *args) {
             se_extract_born_digital(files.items[i], &tpl, args->cfg.review_threshold,
                                     &forms[ok]) == SE_OK) {
             ok++;
+        } else if ((kind == SE_DOC_SCANNED_PDF || kind == SE_DOC_PHOTO_IMAGE) &&
+                   se_extract_scanned_form(files.items[i], kind, &tpl, &args->cfg,
+                                           &forms[ok]) == SE_OK) {
+            ok++;
         } else {
-            fprintf(stderr, "warn: unsupported/unimplemented route for %s (%s)\n",
+            fprintf(stderr, "warn: extraction failed for %s (%s)\n",
                     files.items[i], se_doc_kind_str(kind));
             fail++;
         }

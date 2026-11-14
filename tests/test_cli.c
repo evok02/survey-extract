@@ -1,5 +1,6 @@
 #include "fixtures.h"
 #include "survey_extract/cli.h"
+#include "survey_extract/pipeline.h"
 #include "survey_extract/platform.h"
 #include "test_harness.h"
 
@@ -72,12 +73,45 @@ static int test_cli_e2e_born_digital_run_and_validate(void) {
     return SE_TEST_PASS;
 }
 
+static int test_cli_e2e_scanned_png(void) {
+    se_image_t img;
+    SE_ASSERT_EQ_INT(se_fixture_make_checkbox_row(&img, 4, 44, 1, false, false, 0, 0), SE_OK);
+    SE_ASSERT_EQ_INT(se_fixture_save_png("tmp_scan_form.png", &img), SE_OK);
+    FILE *fp = se_fopen_utf8("tmp_scan_tpl.yml", "wb");
+    SE_ASSERT(fp != NULL);
+    fprintf(fp, "survey_id: scan_mini\nlanguages: [eng]\npages:\n  - index: 0\n"
+                "    size: [%d, %d]\n    questions:\n      - id: Q1\n"
+                "        type: single_choice\n        options:\n"
+                "          - {value: \"4\", region: [24, 24, 44, 44], kind: checkbox}\n"
+                "          - {value: \"3\", region: [92, 24, 44, 44], kind: checkbox}\n"
+                "          - {value: \"2\", region: [160, 24, 44, 44], kind: checkbox}\n"
+                "          - {value: \"1\", region: [228, 24, 44, 44], kind: checkbox}\n",
+            img.width, img.height);
+    fclose(fp);
+    se_image_free(&img);
+
+    char *argv[] = {
+        "survey-extract", "run", "tmp_scan_form.png",
+        "--template", "tmp_scan_tpl.yml", "--out", "tmp_scan_out",
+        "--format", "csv", "--format", "json", "--no-deskew"
+    };
+    se_cli_args_t args;
+    SE_ASSERT_EQ_INT(se_cli_parse(12, argv, &args), SE_OK);
+    SE_ASSERT_EQ_INT(se_cli_execute(&args), SE_EXIT_OK);
+    char *vargv[] = {"survey-extract", "validate", "tmp_scan_out/results.json",
+                     "--template", "tmp_scan_tpl.yml"};
+    SE_ASSERT_EQ_INT(se_cli_parse(5, vargv, &args), SE_OK);
+    SE_ASSERT_EQ_INT(se_cli_execute(&args), SE_EXIT_OK);
+    return SE_TEST_PASS;
+}
+
 int main(void) {
     const se_test_case_t cases[] = {
         {"cli_parse_run_options", test_cli_parse_run_options},
         {"cli_rejects_bad_args", test_cli_rejects_bad_args},
         {"cli_exit_codes_and_platform", test_cli_exit_codes_and_platform},
-        {"cli_e2e_born_digital_run_and_validate", test_cli_e2e_born_digital_run_and_validate}
+        {"cli_e2e_born_digital_run_and_validate", test_cli_e2e_born_digital_run_and_validate},
+        {"cli_e2e_scanned_png", test_cli_e2e_scanned_png}
     };
     return se_run_suite("cli", cases, sizeof(cases) / sizeof(cases[0]));
 }
