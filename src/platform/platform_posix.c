@@ -2,6 +2,8 @@
 #include "survey_extract/platform.h"
 #include <errno.h>
 #include <glob.h>
+#include <pthread.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -66,5 +68,41 @@ se_status_t se_collect_inputs(const char *const *inputs, size_t n, se_file_list_
         }
     }
     se_file_list_sort(out);
+    return SE_OK;
+}
+
+typedef struct {
+    size_t next, count;
+    pthread_mutex_t mu;
+    se_work_fn fn;
+    void *ctx;
+} posix_pool_t;
+
+static void *posix_worker(void *arg) {
+    posix_pool_t *p = (posix_pool_t *)arg;
+    for (;;) {
+        pthread_mutex_lock(&p->mu);
+        size_t idx = p->next < p->count ? p->next++ : p->count;
+        pthread_mutex_unlock(&p->mu);
+        if (idx >= p->count) break;
+        p->fn(idx, p->ctx);
+    }
+    return NULL;
+}
+
+se_status_t se_parallel_for(size_t count, int jobs, se_work_fn fn, void *ctx) {
+    if (!fn) return SE_ERR_INVALID_ARG;
+    if (jobs <= 1 || count <= 1) {
+        for (size_t i = 0; i < count; ++i) fn(i, ctx);
+        return SE_OK;
+    }
+    size_t nw = (size_t)jobs < count ? (size_t)jobs : count;
+    pthread_t *threads = malloc(nw * sizeof(pthread_t));
+    if (!threads) return SE_ERR_NOMEM;
+    posix_pool_t pool = {0, count, PTHREAD_MUTEX_INITIALIZER, fn, ctx};
+    for (size_t i = 0; i < nw; ++i) pthread_create(&threads[i], NULL, posix_worker, &pool);
+    for (size_t i = 0; i < nw; ++i) pthread_join(threads[i], NULL);
+    pthread_mutex_destroy(&pool.mu);
+    free(threads);
     return SE_OK;
 }

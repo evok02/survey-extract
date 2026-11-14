@@ -105,13 +105,26 @@ static int test_cli_e2e_scanned_png(void) {
     return SE_TEST_PASS;
 }
 
+static void square_worker(size_t idx, void *ctx) {
+    int *arr = (int *)ctx;
+    arr[idx] = (int)(idx * idx);
+}
+
+static int test_parallel_worker_pool(void) {
+    int out[16] = {0};
+    SE_ASSERT_EQ_INT(se_parallel_for(16, 4, square_worker, out), SE_OK);
+    for (int i = 0; i < 16; ++i) SE_ASSERT_EQ_INT(out[i], i * i);
+    return SE_TEST_PASS;
+}
+
 int main(void) {
     const se_test_case_t cases[] = {
         {"cli_parse_run_options", test_cli_parse_run_options},
         {"cli_rejects_bad_args", test_cli_rejects_bad_args},
         {"cli_exit_codes_and_platform", test_cli_exit_codes_and_platform},
         {"cli_e2e_born_digital_run_and_validate", test_cli_e2e_born_digital_run_and_validate},
-        {"cli_e2e_scanned_png", test_cli_e2e_scanned_png}
+        {"cli_e2e_scanned_png", test_cli_e2e_scanned_png},
+        {"parallel_worker_pool", test_parallel_worker_pool}
     };
     return se_run_suite("cli", cases, sizeof(cases) / sizeof(cases[0]));
 }

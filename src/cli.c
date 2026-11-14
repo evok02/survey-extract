@@ -117,6 +117,26 @@ static se_exit_code_t run_inspect(const se_cli_args_t *args) {
     return fail > 0 ? SE_EXIT_PARTIAL : SE_EXIT_OK;
 }
 
+typedef struct {
+    const se_cli_args_t *args;
+    const se_template_t *tpl;
+    const se_file_list_t *files;
+    se_form_result_t *slots;
+} run_job_ctx_t;
+
+static void run_form_worker(size_t i, void *vctx) {
+    run_job_ctx_t *c = (run_job_ctx_t *)vctx;
+    const char *path = c->files->items[i];
+    se_doc_info_t info;
+    if (se_ingest_probe(path, &info) != SE_OK) return;
+    se_doc_kind_t kind = se_classify_document(path, &info);
+    if (kind == SE_DOC_BORN_DIGITAL) {
+        se_extract_born_digital(path, c->tpl, c->args->cfg.review_threshold, &c->slots[i]);
+    } else if (kind == SE_DOC_SCANNED_PDF || kind == SE_DOC_PHOTO_IMAGE) {
+        se_extract_scanned_form(path, kind, c->tpl, &c->args->cfg, &c->slots[i]);
+    }
+}
+
 static se_exit_code_t run_pipeline(const se_cli_args_t *args) {
     se_template_t tpl;
     se_file_list_t files;
@@ -138,31 +158,22 @@ static se_exit_code_t run_pipeline(const se_cli_args_t *args) {
         se_template_free(&tpl);
         return SE_EXIT_FATAL;
     }
+    se_form_result_t *slots = calloc(files.count, sizeof(se_form_result_t));
     se_form_result_t *forms = calloc(files.count, sizeof(se_form_result_t));
-    if (!forms) {
+    if (!slots || !forms) {
+        free(slots); free(forms);
         se_file_list_free(&files);
         se_template_free(&tpl);
         return SE_EXIT_FATAL;
     }
+    run_job_ctx_t jctx = {args, &tpl, &files, slots};
+    se_parallel_for(files.count, args->cfg.jobs, run_form_worker, &jctx);
     size_t ok = 0, fail = 0;
     for (size_t i = 0; i < files.count; ++i) {
-        se_doc_info_t info;
-        if (se_ingest_probe(files.items[i], &info) != SE_OK) { fail++; continue; }
-        se_doc_kind_t kind = se_classify_document(files.items[i], &info);
-        if (kind == SE_DOC_BORN_DIGITAL &&
-            se_extract_born_digital(files.items[i], &tpl, args->cfg.review_threshold,
-                                    &forms[ok]) == SE_OK) {
-            ok++;
-        } else if ((kind == SE_DOC_SCANNED_PDF || kind == SE_DOC_PHOTO_IMAGE) &&
-                   se_extract_scanned_form(files.items[i], kind, &tpl, &args->cfg,
-                                           &forms[ok]) == SE_OK) {
-            ok++;
-        } else {
-            fprintf(stderr, "warn: extraction failed for %s (%s)\n",
-                    files.items[i], se_doc_kind_str(kind));
-            fail++;
-        }
+        if (slots[i].ok) forms[ok++] = slots[i];
+        else { se_form_result_free(&slots[i]); fail++; }
     }
+    free(slots);
     char out_file[512];
     if (ok > 0) {
         if ((args->cfg.formats & SE_FMT_CSV) &&

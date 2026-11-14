@@ -1,6 +1,7 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include "survey_extract/platform.h"
+#include <stdlib.h>
 #include <windows.h>
 
 se_status_t se_file_list_push(se_file_list_t *list, const char *path);
@@ -72,6 +73,45 @@ se_status_t se_collect_inputs(const char *const *inputs, size_t n, se_file_list_
         FindClose(h);
     }
     se_file_list_sort(out);
+    return SE_OK;
+}
+
+typedef struct {
+    size_t next, count;
+    CRITICAL_SECTION cs;
+    se_work_fn fn;
+    void *ctx;
+} win_pool_t;
+
+static DWORD WINAPI win_worker(LPVOID arg) {
+    win_pool_t *p = (win_pool_t *)arg;
+    for (;;) {
+        EnterCriticalSection(&p->cs);
+        size_t idx = p->next < p->count ? p->next++ : p->count;
+        LeaveCriticalSection(&p->cs);
+        if (idx >= p->count) break;
+        p->fn(idx, p->ctx);
+    }
+    return 0;
+}
+
+se_status_t se_parallel_for(size_t count, int jobs, se_work_fn fn, void *ctx) {
+    if (!fn) return SE_ERR_INVALID_ARG;
+    if (jobs <= 1 || count <= 1) {
+        for (size_t i = 0; i < count; ++i) fn(i, ctx);
+        return SE_OK;
+    }
+    DWORD nw = (size_t)jobs < count ? (DWORD)jobs : (DWORD)count;
+    HANDLE *threads = malloc((size_t)nw * sizeof(HANDLE));
+    if (!threads) return SE_ERR_NOMEM;
+    win_pool_t pool;
+    pool.next = 0; pool.count = count; pool.fn = fn; pool.ctx = ctx;
+    InitializeCriticalSection(&pool.cs);
+    for (DWORD i = 0; i < nw; ++i) threads[i] = CreateThread(NULL, 0, win_worker, &pool, 0, NULL);
+    WaitForMultipleObjects(nw, threads, TRUE, INFINITE);
+    for (DWORD i = 0; i < nw; ++i) CloseHandle(threads[i]);
+    DeleteCriticalSection(&pool.cs);
+    free(threads);
     return SE_OK;
 }
 #endif

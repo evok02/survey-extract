@@ -63,6 +63,8 @@ add_library(survey_extract_core STATIC
 )
 target_include_directories(survey_extract_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(survey_extract_core PUBLIC se_compiler_flags se_cjson se_stb)
+find_package(Threads REQUIRED)
+target_link_libraries(survey_extract_core PUBLIC Threads::Threads)
 if(NOT MSVC)
     target_link_libraries(survey_extract_core PUBLIC m)
 endif()
