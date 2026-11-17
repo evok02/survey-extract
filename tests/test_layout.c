@@ -1,0 +1,54 @@
+#include "fixtures.h"
+#include "survey_extract/layout.h"
+#include "survey_extract/pipeline.h"
+#include "test_harness.h"
+#include <string.h>
+
+static int test_detect_checkboxes_synthetic(void) {
+    se_image_t img;
+    se_box_list_t boxes;
+    SE_ASSERT_EQ_INT(se_fixture_make_checkbox_row(&img, 4, 44, 1, false, false, 0, 0), SE_OK);
+    SE_ASSERT_EQ_INT(se_layout_detect_checkboxes(&img, &boxes), SE_OK);
+    SE_ASSERT_EQ_INT(boxes.count, 4);
+    se_box_list_free(&boxes);
+    se_image_free(&img);
+    return SE_TEST_PASS;
+}
+
+static int test_consensus_grid_and_yaml_roundtrip(void) {
+    se_likert_grid_t grids[3], cons;
+    memset(grids, 0, sizeof(grids));
+    for (int g = 0; g < 3; ++g) {
+        grids[g].valid = true;
+        grids[g].ref_width = 2480;
+        grids[g].ref_height = 3508;
+        int jitter = (g == 2) ? 40 : g; /* grid[2] is a noisy outlier */
+        for (int r = 0; r < 29; ++r) {
+            int nc = r < 18 ? 4 : 5;
+            grids[g].cols_per_row[r] = nc;
+            for (int c = 0; c < nc; ++c) {
+                grids[g].cells[r][c] = (se_rect_t){100 + c * 90 + jitter, 200 + r * 80, 44, 44};
+            }
+        }
+    }
+    SE_ASSERT_EQ_INT(se_layout_consensus_grid(grids, 3, &cons), SE_OK);
+    SE_ASSERT(cons.valid);
+    SE_ASSERT_EQ_INT(cons.cells[0][0].x, 101); /* median of {100, 101, 140} */
+
+    SE_ASSERT_EQ_INT(se_layout_write_grid_yaml("tmp_auto_grid.yml", &cons), SE_OK);
+    se_template_t tpl;
+    SE_ASSERT_EQ_INT(se_template_load_yaml("tmp_auto_grid.yml", &tpl), SE_OK);
+    SE_ASSERT_EQ_INT(tpl.pages[0].question_count, 29);
+    SE_ASSERT_EQ_STR(tpl.pages[0].questions[0].id, "B10_18");
+    SE_ASSERT_EQ_STR(tpl.pages[0].questions[28].id, "B8_1");
+    se_template_free(&tpl);
+    return SE_TEST_PASS;
+}
+
+int main(void) {
+    const se_test_case_t cases[] = {
+        {"detect_checkboxes_synthetic", test_detect_checkboxes_synthetic},
+        {"consensus_grid_and_yaml_roundtrip", test_consensus_grid_and_yaml_roundtrip}
+    };
+    return se_run_suite("layout", cases, sizeof(cases) / sizeof(cases[0]));
+}

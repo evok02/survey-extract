@@ -53,6 +53,7 @@ add_library(survey_extract_core STATIC
     src/preprocess/preprocess.c
     src/register/register.c
     src/layout/layout.c
+    src/layout/grid_detect.c
     src/omr/omr.c
     src/interpret/interpret.c
     src/ocr/ocr.c
