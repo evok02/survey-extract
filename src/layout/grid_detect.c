@@ -4,16 +4,38 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int cmp_y(const void *a, const void *b) {
-    return ((const se_rect_t *)a)->y - ((const se_rect_t *)b)->y;
+static int cmp_y(const void *a, const void *b) { return ((const se_rect_t *)a)->y - ((const se_rect_t *)b)->y; }
+static int cmp_x(const void *a, const void *b) { return ((const se_rect_t *)a)->x - ((const se_rect_t *)b)->x; }
+static int cmp_int(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
+
+static int median_of(int *vals, size_t n) {
+    qsort(vals, n, sizeof(int), cmp_int);
+    return vals[n / 2];
 }
 
-static int cmp_x(const void *a, const void *b) {
-    return ((const se_rect_t *)a)->x - ((const se_rect_t *)b)->x;
-}
+typedef struct {
+    se_rect_t items[8];
+    int count;
+    int y_med;
+} raw_row_t;
 
-static int cmp_int(const void *a, const void *b) {
-    return *(const int *)a - *(const int *)b;
+static bool estimate_col_xs(const raw_row_t *rows, int r0, int r1, int ncols,
+                            int *col_x, int *med_w, int *med_h) {
+    int xs[5][32], ws[160], hs[160];
+    size_t nc = 0, nwh = 0;
+    for (int r = r0; r < r1; ++r) {
+        if (rows[r].count != ncols) continue;
+        for (int c = 0; c < ncols; ++c) {
+            xs[c][nc] = rows[r].items[c].x;
+            if (nwh < 160) { ws[nwh] = rows[r].items[c].w; hs[nwh] = rows[r].items[c].h; nwh++; }
+        }
+        nc++;
+    }
+    if (nc == 0 || nwh == 0) return false;
+    for (int c = 0; c < ncols; ++c) col_x[c] = median_of(xs[c], nc);
+    *med_w = median_of(ws, nwh);
+    *med_h = median_of(hs, nwh);
+    return true;
 }
 
 se_status_t se_layout_extract_likert_grid(const se_box_list_t *boxes, int img_w, int img_h,
@@ -26,43 +48,65 @@ se_status_t se_layout_extract_likert_grid(const se_box_list_t *boxes, int img_w,
 
     se_rect_t *left = malloc(boxes->count * sizeof(se_rect_t));
     if (!left) return SE_ERR_NOMEM;
+    int min_grid_box = img_w / 72;
     size_t nl = 0;
     for (size_t i = 0; i < boxes->count; ++i) {
-        int cx = boxes->boxes[i].x + boxes->boxes[i].w / 2;
-        if (cx * 100 < img_w * 48) left[nl++] = boxes->boxes[i];
+        se_rect_t b = boxes->boxes[i];
+        int cx = b.x + b.w / 2;
+        if (b.w >= min_grid_box && b.h >= min_grid_box && cx * 100 < img_w * 48) left[nl++] = b;
     }
-    if (nl < 29) { free(left); return SE_ERR_PARSE; }
+    if (nl < 40) { free(left); return SE_ERR_PARSE; }
     qsort(left, nl, sizeof(se_rect_t), cmp_y);
 
     int y_tol = img_h / 160;
     if (y_tol < 8) y_tol = 8;
-
-    int row_idx = 0;
+    raw_row_t rows[36];
+    int nrow = 0;
     size_t i = 0;
-    while (i < nl && row_idx < 29) {
+    while (i < nl && nrow < 36) {
         size_t j = i + 1;
         int y_ref = left[i].y;
         while (j < nl && (left[j].y - y_ref) <= y_tol) j++;
         size_t cnt = j - i;
-        if (cnt == 4 || cnt == 5) {
+        if (cnt >= 2 && cnt <= 6) {
             qsort(left + i, cnt, sizeof(se_rect_t), cmp_x);
-            out->cols_per_row[row_idx] = (int)cnt;
-            for (size_t c = 0; c < cnt; ++c) out->cells[row_idx][c] = left[i + c];
-            row_idx++;
+            rows[nrow].count = (int)cnt;
+            int ys[8];
+            for (size_t c = 0; c < cnt; ++c) {
+                rows[nrow].items[c] = left[i + c];
+                ys[c] = left[i + c].y;
+            }
+            rows[nrow].y_med = median_of(ys, cnt);
+            nrow++;
         }
         i = j;
     }
     free(left);
-    if (row_idx != 29) return SE_ERR_PARSE;
-    for (int r = 0; r < 18; ++r) if (out->cols_per_row[r] != 4) return SE_ERR_PARSE;
-    for (int r = 18; r < 29; ++r) if (out->cols_per_row[r] != 5) return SE_ERR_PARSE;
+    if (nrow != 29) return SE_ERR_PARSE;
+
+    int col4[5] = {0}, col5[5] = {0}, w4 = 22, h4 = 22, w5 = 22, h5 = 22;
+    if (!estimate_col_xs(rows, 0, 18, 4, col4, &w4, &h4) ||
+        !estimate_col_xs(rows, 18, 29, 5, col5, &w5, &h5)) {
+        return SE_ERR_PARSE;
+    }
+    int x_tol = img_w / 45;
+    for (int r = 0; r < 29; ++r) {
+        int nc = r < 18 ? 4 : 5;
+        const int *cx = r < 18 ? col4 : col5;
+        int mw = r < 18 ? w4 : w5, mh = r < 18 ? h4 : h5;
+        out->cols_per_row[r] = nc;
+        for (int c = 0; c < nc; ++c) {
+            se_rect_t chosen = {cx[c], rows[r].y_med, mw, mh};
+            int best_dx = x_tol + 1;
+            for (int k = 0; k < rows[r].count; ++k) {
+                int adx = abs(rows[r].items[k].x - cx[c]);
+                if (adx < best_dx) { best_dx = adx; chosen = rows[r].items[k]; }
+            }
+            out->cells[r][c] = chosen;
+        }
+    }
     out->valid = true;
     return SE_OK;
-}
-
-static int median_of(int *vals, size_t n) {
-    qsort(vals, n, sizeof(int), cmp_int);
-    return vals[n / 2];
 }
 
 se_status_t se_layout_consensus_grid(const se_likert_grid_t *grids, size_t n,

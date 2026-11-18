@@ -116,9 +116,12 @@ void se_box_list_free(se_box_list_t *list) {
 se_page_layout_t se_layout_classify_page(const se_box_list_t *boxes, int img_w, int img_h) {
     (void)img_h;
     if (!boxes || boxes->count < 20 || img_w <= 0) return SE_LAYOUT_UNKNOWN;
+    int min_tbl = img_w / 72;
     size_t left = 0, right = 0;
     for (size_t i = 0; i < boxes->count; ++i) {
-        int cx = boxes->boxes[i].x + boxes->boxes[i].w / 2;
+        se_rect_t b = boxes->boxes[i];
+        if (b.w < min_tbl || b.h < min_tbl) continue;
+        int cx = b.x + b.w / 2;
         if (cx * 100 < img_w * 48) left++;
         else right++;
     }
