@@ -126,3 +126,88 @@ se_page_layout_t se_layout_classify_page(const se_box_list_t *boxes, int img_w, 
     if (right >= 20 && right >= left) return SE_LAYOUT_B_FRONT;
     return SE_LAYOUT_UNKNOWN;
 }
+
+static int cmp_int_asc(const void *a, const void *b) {
+    return *(const int *)a - *(const int *)b;
+}
+
+se_status_t se_layout_snap_grid(const se_likert_grid_t *base, const se_box_list_t *page_boxes,
+                                se_likert_grid_t *snapped) {
+    if (!base || !base->valid || !snapped) return SE_ERR_INVALID_ARG;
+    *snapped = *base;
+    if (!page_boxes || page_boxes->count == 0) return SE_OK;
+
+    int dxs[127], dys[127];
+    size_t nd = 0;
+    int search = base->ref_width / 40;
+    if (search < 24) search = 24;
+
+    for (int r = 0; r < 29; ++r) {
+        for (int c = 0; c < base->cols_per_row[r]; ++c) {
+            se_rect_t b = base->cells[r][c];
+            int best_dist = search * search + 1;
+            int best_dx = 0, best_dy = 0;
+            for (size_t i = 0; i < page_boxes->count; ++i) {
+                int ox = page_boxes->boxes[i].x - b.x;
+                int oy = page_boxes->boxes[i].y - b.y;
+                if (ox < -search || ox > search || oy < -search || oy > search) continue;
+                int d2 = ox * ox + oy * oy;
+                if (d2 < best_dist) { best_dist = d2; best_dx = ox; best_dy = oy; }
+            }
+            if (best_dist <= search * search && nd < 127) {
+                dxs[nd] = best_dx;
+                dys[nd] = best_dy;
+                nd++;
+            }
+        }
+    }
+
+    int med_dx = 0, med_dy = 0;
+    if (nd > 0) {
+        qsort(dxs, nd, sizeof(int), cmp_int_asc);
+        qsort(dys, nd, sizeof(int), cmp_int_asc);
+        med_dx = dxs[nd / 2];
+        med_dy = dys[nd / 2];
+    }
+
+    int snap_tol = base->ref_width / 220;
+    if (snap_tol < 6) snap_tol = 6;
+    for (int r = 0; r < 29; ++r) {
+        for (int c = 0; c < base->cols_per_row[r]; ++c) {
+            se_rect_t b = base->cells[r][c];
+            b.x += med_dx;
+            b.y += med_dy;
+            int best_d2 = snap_tol * snap_tol + 1;
+            se_rect_t chosen = b;
+            for (size_t i = 0; i < page_boxes->count; ++i) {
+                int ox = page_boxes->boxes[i].x - b.x;
+                int oy = page_boxes->boxes[i].y - b.y;
+                int d2 = ox * ox + oy * oy;
+                if (d2 < best_d2 && page_boxes->boxes[i].w >= b.w * 75 / 100 &&
+                    page_boxes->boxes[i].w <= b.w * 125 / 100) {
+                    best_d2 = d2;
+                    chosen = page_boxes->boxes[i];
+                }
+            }
+            snapped->cells[r][c] = chosen;
+        }
+    }
+    return SE_OK;
+}
+
+bool se_layout_is_blank_likert_page(const se_image_t *img, const se_likert_grid_t *grid) {
+    if (!img || !img->data || !grid || !grid->valid) return true;
+    int marked_rows = 0;
+    for (int r = 0; r < 29; ++r) {
+        bool row_has_mark = false;
+        for (int c = 0; c < grid->cols_per_row[r]; ++c) {
+            se_omr_score_t sc;
+            if (se_omr_score_box(img, grid->cells[r][c], &sc) == SE_OK && sc.fill_ratio >= 0.11) {
+                row_has_mark = true;
+                break;
+            }
+        }
+        if (row_has_mark) marked_rows++;
+    }
+    return marked_rows < 3;
+}

@@ -45,10 +45,36 @@ static int test_consensus_grid_and_yaml_roundtrip(void) {
     return SE_TEST_PASS;
 }
 
+static int test_snap_grid_recovers_shift(void) {
+    se_likert_grid_t base, snapped;
+    se_box_list_t shifted;
+    se_rect_t arr[127];
+    memset(&base, 0, sizeof(base));
+    base.valid = true;
+    base.ref_width = 1240;
+    base.ref_height = 1754;
+    size_t k = 0;
+    for (int r = 0; r < 29; ++r) {
+        int nc = r < 18 ? 4 : 5;
+        base.cols_per_row[r] = nc;
+        for (int c = 0; c < nc; ++c) {
+            base.cells[r][c] = (se_rect_t){80 + c * 50, 100 + r * 40, 22, 22};
+            arr[k++] = (se_rect_t){80 + c * 50 + 14, 100 + r * 40 - 9, 22, 22};
+        }
+    }
+    shifted.boxes = arr;
+    shifted.count = k;
+    SE_ASSERT_EQ_INT(se_layout_snap_grid(&base, &shifted, &snapped), SE_OK);
+    SE_ASSERT_EQ_INT(snapped.cells[0][0].x, 94);
+    SE_ASSERT_EQ_INT(snapped.cells[0][0].y, 91);
+    return SE_TEST_PASS;
+}
+
 int main(void) {
     const se_test_case_t cases[] = {
         {"detect_checkboxes_synthetic", test_detect_checkboxes_synthetic},
-        {"consensus_grid_and_yaml_roundtrip", test_consensus_grid_and_yaml_roundtrip}
+        {"consensus_grid_and_yaml_roundtrip", test_consensus_grid_and_yaml_roundtrip},
+        {"snap_grid_recovers_shift", test_snap_grid_recovers_shift}
     };
     return se_run_suite("layout", cases, sizeof(cases) / sizeof(cases[0]));
 }
