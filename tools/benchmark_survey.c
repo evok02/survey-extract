@@ -1,31 +1,123 @@
 #include "cJSON.h"
+#include "survey_extract/layout.h"
 #include "survey_extract/pipeline.h"
 #include "survey_extract/platform.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 typedef struct {
     const char *name;
     const char *filename;
+    int cohort;
+    int semester;
 } batch_spec_t;
 
-static const batch_spec_t k_batches[] = {
-    {"Coh1Sem1", "Coh1Sem1.pdf"},
-    {"Coh1Sem2", "Coh1Sem2.pdf"},
-    {"Coh2Sem1", "Coh2Sem1.pdf"}
+typedef struct {
+    int pages, layout_a, blanks, rows, one_mark, multi_mark, zero_mark;
+    double elapsed_ms;
+} batch_stats_t;
+
+static const batch_spec_t k_batches[3] = {
+    {"Coh1Sem1", "Coh1Sem1.pdf", 1, 1},
+    {"Coh1Sem2", "Coh1Sem2.pdf", 1, 3},
+    {"Coh2Sem1", "Coh2Sem1.pdf", 2, 1}
 };
 
-static void write_report_md(const char *path, const se_doc_info_t *infos,
-                            const double *ms_vals, size_t n) {
+static int score_likert_row(const se_image_t *img, const se_likert_grid_t *g, int r, int *marks_out) {
+    int nc = g->cols_per_row[r], best_c = -1, marks = 0;
+    double best_f = -1.0;
+    for (int c = 0; c < nc; ++c) {
+        se_omr_score_t sc;
+        if (se_omr_score_box(img, g->cells[r][c], &sc) != SE_OK) continue;
+        if (sc.marked) marks++;
+        if (sc.fill_ratio > best_f) { best_f = sc.fill_ratio; best_c = c; }
+    }
+    if (marks_out) *marks_out = marks;
+    return (marks > 0 && best_c >= 0) ? (nc - best_c) : -1;
+}
+
+static se_status_t run_batch(const char *pdf_path, const batch_spec_t *spec, int dpi,
+                             batch_stats_t *st_out, FILE *pred_fp, int *next_id) {
+    se_doc_info_t info;
+    double t0 = se_monotonic_ms();
+    se_status_t st = se_ingest_probe(pdf_path, &info);
+    if (st != SE_OK) return st;
+    memset(st_out, 0, sizeof(*st_out));
+    st_out->pages = info.page_count;
+
+    se_likert_grid_t *grids = calloc((size_t)(info.page_count > 0 ? info.page_count : 1),
+                                     sizeof(se_likert_grid_t));
+    se_likert_grid_t cons;
+    if (!grids) return SE_ERR_NOMEM;
+
+    int sample_lim = info.page_count < 24 ? info.page_count : 24;
+    for (int p = 0; p < sample_lim; ++p) {
+        se_image_t img = {0};
+        se_box_list_t boxes = {0};
+        if (se_ingest_render_page(pdf_path, p, dpi, &img) != SE_OK) continue;
+        if (se_layout_detect_checkboxes(&img, &boxes) == SE_OK &&
+            se_layout_classify_page(&boxes, img.width, img.height) == SE_LAYOUT_A_GRID) {
+            se_layout_extract_likert_grid(&boxes, img.width, img.height, &grids[p]);
+        }
+        se_box_list_free(&boxes);
+        se_image_free(&img);
+    }
+    st = se_layout_consensus_grid(grids, (size_t)sample_lim, &cons);
+    free(grids);
+    if (st != SE_OK) return st;
+
+    for (int p = 0; p < info.page_count; ++p) {
+        se_image_t img = {0};
+        se_box_list_t boxes = {0};
+        if (se_ingest_render_page(pdf_path, p, dpi, &img) != SE_OK) continue;
+        if (se_layout_detect_checkboxes(&img, &boxes) == SE_OK &&
+            se_layout_classify_page(&boxes, img.width, img.height) == SE_LAYOUT_A_GRID) {
+            se_likert_grid_t snapped;
+            se_layout_snap_grid(&cons, &boxes, &snapped);
+            if (se_layout_is_blank_likert_page(&img, &snapped)) {
+                st_out->blanks++;
+            } else {
+                st_out->layout_a++;
+                int vals[29];
+                for (int r = 0; r < 29; ++r) {
+                    int m = 0;
+                    vals[r] = score_likert_row(&img, &snapped, r, &m);
+                    st_out->rows++;
+                    if (m == 1) st_out->one_mark++;
+                    else if (m > 1) st_out->multi_mark++;
+                    else st_out->zero_mark++;
+                }
+                if (pred_fp) {
+                    fprintf(pred_fp, "%d,%d,%d", (*next_id)++, spec->cohort, spec->semester);
+                    for (int r = 0; r < 29; ++r) {
+                        if (vals[r] > 0) fprintf(pred_fp, ",%d", vals[r]);
+                        else fputc(',', pred_fp);
+                    }
+                    fputc('\n', pred_fp);
+                }
+            }
+        }
+        se_box_list_free(&boxes);
+        se_image_free(&img);
+    }
+    st_out->elapsed_ms = se_monotonic_ms() - t0;
+    return SE_OK;
+}
+
+static void write_report(const char *path, const batch_stats_t stats[3]) {
     FILE *fp = se_fopen_utf8(path, "wb");
     if (!fp) return;
-    fprintf(fp, "# SurveyExtract Internal Consistency Benchmark\n\n");
-    fprintf(fp, "| Batch | Pages | Text Layer | Probe Latency (ms) |\n");
-    fprintf(fp, "|---|---|---|---|\n");
-    for (size_t i = 0; i < n; ++i) {
-        fprintf(fp, "| %s | %d | %s | %.2f |\n",
-                k_batches[i].name, infos[i].page_count,
-                infos[i].has_text_layer ? "yes" : "no", ms_vals[i]);
+    fprintf(fp, "# SurveyExtract Internal Consistency Benchmark\n\n"
+                "| Batch | Pages | Layout-A | Blanks | Rows | 1 mark | >1 mark | 0 marks | ms/page |\n"
+                "|---|---|---|---|---|---|---|---|---|\n");
+    for (int i = 0; i < 3; ++i) {
+        double r = stats[i].rows > 0 ? (double)stats[i].rows : 1.0;
+        double msp = stats[i].pages > 0 ? stats[i].elapsed_ms / (double)stats[i].pages : 0.0;
+        fprintf(fp, "| %s | %d | %d | %d | %d | %.1f%% | %.1f%% | %.1f%% | %.1f |\n",
+                k_batches[i].name, stats[i].pages, stats[i].layout_a, stats[i].blanks,
+                stats[i].rows, 100.0 * stats[i].one_mark / r, 100.0 * stats[i].multi_mark / r,
+                100.0 * stats[i].zero_mark / r, msp);
     }
     fclose(fp);
 }
@@ -33,55 +125,38 @@ static void write_report_md(const char *path, const se_doc_info_t *infos,
 int main(int argc, char **argv) {
     const char *examples_dir = "examples";
     const char *out_md = "benchmark/REPORT.md";
-    const char *out_json = NULL;
-
+    const char *pred_csv = NULL;
+    int dpi = 150;
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--examples-dir") == 0 && i + 1 < argc) examples_dir = argv[++i];
         else if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) out_md = argv[++i];
-        else if (strcmp(argv[i], "--json") == 0 && i + 1 < argc) out_json = argv[++i];
+        else if (strcmp(argv[i], "--pred-csv") == 0 && i + 1 < argc) pred_csv = argv[++i];
+        else if (strcmp(argv[i], "--dpi") == 0 && i + 1 < argc) dpi = atoi(argv[++i]);
     }
-
-    se_doc_info_t infos[3];
-    double elapsed[3] = {0.0, 0.0, 0.0};
-    memset(infos, 0, sizeof(infos));
-
-    for (size_t i = 0; i < 3; ++i) {
-        char pdf_path[512];
-        if (se_path_join(pdf_path, sizeof(pdf_path), examples_dir, k_batches[i].filename) != SE_OK)
-            return 2;
-        if (!se_path_exists(pdf_path)) {
-            fprintf(stderr, "skip: dataset file missing: %s\n", pdf_path);
-            return 77;
-        }
-        double t0 = se_monotonic_ms();
-        se_status_t st = se_ingest_probe(pdf_path, &infos[i]);
-        elapsed[i] = se_monotonic_ms() - t0;
-        if (st == SE_ERR_NOT_IMPLEMENTED) {
-            fprintf(stderr, "skip: ingest pipeline not yet implemented\n");
-            return 77;
-        }
+    FILE *pred_fp = NULL;
+    if (pred_csv) {
+        pred_fp = se_fopen_utf8(pred_csv, "wb");
+        if (!pred_fp) return 2;
+        fputs("ID,Cohort,Semester", pred_fp);
+        for (int i = 18; i >= 1; --i) fprintf(pred_fp, ",B10_%d", i);
+        for (int i = 8; i >= 1; --i) fprintf(pred_fp, ",B9_%d", i);
+        for (int i = 3; i >= 1; --i) fprintf(pred_fp, ",B8_%d", i);
+        fputc('\n', pred_fp);
+    }
+    batch_stats_t stats[3];
+    int next_id = 1;
+    for (int i = 0; i < 3; ++i) {
+        char pdf[512];
+        if (se_path_join(pdf, sizeof(pdf), examples_dir, k_batches[i].filename) != SE_OK) return 2;
+        if (!se_path_exists(pdf)) { if (pred_fp) fclose(pred_fp); return 77; }
+        se_status_t st = run_batch(pdf, &k_batches[i], dpi, &stats[i], pred_fp, &next_id);
         if (st != SE_OK) {
-            fprintf(stderr, "error: probe failed for %s: %s\n", pdf_path, se_status_str(st));
+            fprintf(stderr, "error: batch %s failed: %s\n", k_batches[i].name, se_status_str(st));
+            if (pred_fp) fclose(pred_fp);
             return 1;
         }
     }
-
-    write_report_md(out_md, infos, elapsed, 3);
-    if (out_json) {
-        cJSON *root = cJSON_CreateObject();
-        cJSON *arr = cJSON_AddArrayToObject(root, "batches");
-        for (size_t i = 0; i < 3; ++i) {
-            cJSON *item = cJSON_CreateObject();
-            cJSON_AddStringToObject(item, "batch", k_batches[i].name);
-            cJSON_AddNumberToObject(item, "pages", infos[i].page_count);
-            cJSON_AddNumberToObject(item, "probe_ms", elapsed[i]);
-            cJSON_AddItemToArray(arr, item);
-        }
-        char *txt = cJSON_Print(root);
-        FILE *fp = se_fopen_utf8(out_json, "wb");
-        if (fp && txt) { fputs(txt, fp); fclose(fp); }
-        cJSON_free(txt);
-        cJSON_Delete(root);
-    }
+    if (pred_fp) fclose(pred_fp);
+    write_report(out_md, stats);
     return 0;
 }
