@@ -17,7 +17,8 @@ if(SE_BUILD_TESTS)
              COMMAND se-eval-answers
                      --answers "${CMAKE_SOURCE_DIR}/examples/Answers(Tabelle1).csv"
                      --predictions "${CMAKE_BINARY_DIR}/pred_all.csv"
-                     --min-accuracy 0.85)
+                     --out "${CMAKE_BINARY_DIR}/ACCURACY.md"
+                     --min-accuracy 0.95)
     set_tests_properties(benchmark_ground_truth PROPERTIES
         LABELS "benchmark"
         DEPENDS benchmark_consistency
