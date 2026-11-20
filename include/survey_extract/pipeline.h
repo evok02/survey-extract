@@ -61,6 +61,9 @@ double se_register_confidence_factor(double residual);
 
 /* OMR, OCR & interpret */
 se_status_t se_omr_score_box(const se_image_t *img, se_rect_t box, se_omr_score_t *out);
+uint8_t se_omr_estimate_page_bg(const se_image_t *img);
+se_status_t se_omr_score_box_adaptive(const se_image_t *img, se_rect_t box,
+                                      uint8_t bg_luma, se_omr_score_t *out);
 se_status_t se_interpret_single_choice(const se_image_t *img, const se_question_def_t *q,
                                        double threshold, se_answer_record_t *out);
 se_status_t se_interpret_multi_choice(const se_image_t *img, const se_question_def_t *q,

@@ -24,17 +24,26 @@ static const batch_spec_t k_batches[3] = {
     {"Coh2Sem1", "Coh2Sem1.pdf", 2, 1}
 };
 
-static int score_likert_row(const se_image_t *img, const se_likert_grid_t *g, int r, int *marks_out) {
+static int score_likert_row(const se_image_t *img, uint8_t bg, const se_likert_grid_t *g,
+                            int r, int *marks_out) {
     int nc = g->cols_per_row[r], best_c = -1, marks = 0;
-    double best_f = -1.0;
+    double best_eff = -1.0, second_eff = 0.0;
     for (int c = 0; c < nc; ++c) {
         se_omr_score_t sc;
-        if (se_omr_score_box(img, g->cells[r][c], &sc) != SE_OK) continue;
-        if (sc.marked) marks++;
-        if (sc.fill_ratio > best_f) { best_f = sc.fill_ratio; best_c = c; }
+        if (se_omr_score_box_adaptive(img, g->cells[r][c], bg, &sc) != SE_OK) continue;
+        if (sc.marked && !sc.struck_through) marks++;
+        double eff = sc.struck_through ? sc.fill_ratio * 0.35 : sc.fill_ratio;
+        if (eff > best_eff) {
+            if (best_eff >= 0.0) second_eff = best_eff;
+            best_eff = eff;
+            best_c = c;
+        } else if (eff > second_eff) {
+            second_eff = eff;
+        }
     }
     if (marks_out) *marks_out = marks;
-    return (marks > 0 && best_c >= 0) ? (nc - best_c) : -1;
+    bool clear_faint = (marks == 0 && best_eff >= 0.08 && best_eff > second_eff * 2.5);
+    return ((marks > 0 || clear_faint) && best_c >= 0) ? (nc - best_c) : -1;
 }
 
 static se_status_t run_batch(const char *pdf_path, const batch_spec_t *spec, int dpi,
@@ -79,10 +88,11 @@ static se_status_t run_batch(const char *pdf_path, const batch_spec_t *spec, int
                 st_out->blanks++;
             } else {
                 st_out->layout_a++;
+                uint8_t bg = se_omr_estimate_page_bg(&img);
                 int vals[29];
                 for (int r = 0; r < 29; ++r) {
                     int m = 0;
-                    vals[r] = score_likert_row(&img, &snapped, r, &m);
+                    vals[r] = score_likert_row(&img, bg, &snapped, r, &m);
                     st_out->rows++;
                     if (m == 1) st_out->one_mark++;
                     else if (m > 1) st_out->multi_mark++;

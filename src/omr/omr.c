@@ -45,7 +45,26 @@ static bool detect_strikethrough(const se_image_t *img, se_rect_t box) {
     return false;
 }
 
-se_status_t se_omr_score_box(const se_image_t *img, se_rect_t box, se_omr_score_t *out) {
+uint8_t se_omr_estimate_page_bg(const se_image_t *img) {
+    if (!img || !img->data) return 245;
+    size_t hist[256] = {0}, total = 0;
+    int sy = img->height > 400 ? 4 : 1, sx = img->width > 400 ? 4 : 1;
+    for (int y = 0; y < img->height; y += sy) {
+        for (int x = 0; x < img->width; x += sx) {
+            hist[sample_luma(img, x, y)]++;
+            total++;
+        }
+    }
+    size_t target = (total * 90) / 100, acc = 0;
+    for (int i = 0; i < 256; ++i) {
+        acc += hist[i];
+        if (acc >= target) return (uint8_t)i;
+    }
+    return 245;
+}
+
+se_status_t se_omr_score_box_adaptive(const se_image_t *img, se_rect_t box,
+                                      uint8_t bg_luma, se_omr_score_t *out) {
     if (!img || !img->data || !out || box.w <= 0 || box.h <= 0) return SE_ERR_INVALID_ARG;
     memset(out, 0, sizeof(*out));
 
@@ -54,15 +73,17 @@ se_status_t se_omr_score_box(const se_image_t *img, se_rect_t box, se_omr_score_
     if (inset < 2) inset = 2;
     if (inset * 2 >= min_dim) inset = min_dim / 4;
 
-    int x0 = box.x + inset;
-    int y0 = box.y + inset;
-    int x1 = box.x + box.w - inset;
-    int y1 = box.y + box.h - inset;
+    int x0 = box.x + inset, y0 = box.y + inset;
+    int x1 = box.x + box.w - inset, y1 = box.y + box.h - inset;
     if (x0 < 0) x0 = 0;
     if (y0 < 0) y0 = 0;
     if (x1 > img->width) x1 = img->width;
     if (y1 > img->height) y1 = img->height;
     if (x1 <= x0 || y1 <= y0) return SE_ERR_INVALID_ARG;
+
+    int thr = (int)bg_luma - 45;
+    if (thr < 140) thr = 140;
+    if (thr > 215) thr = 215;
 
     size_t dark = 0, total = 0;
     double ink_sum = 0.0;
@@ -70,9 +91,10 @@ se_status_t se_omr_score_box(const se_image_t *img, se_rect_t box, se_omr_score_
         for (int x = x0; x < x1; ++x) {
             uint8_t lum = sample_luma(img, x, y);
             total++;
-            if (lum < 200) {
+            if ((int)lum < thr) {
                 dark++;
-                ink_sum += (double)(255 - lum) / 255.0;
+                double d = (double)(bg_luma > lum ? bg_luma - lum : 0) / (double)(bg_luma > 0 ? bg_luma : 1);
+                ink_sum += d;
             }
         }
     }
@@ -86,4 +108,8 @@ se_status_t se_omr_score_box(const se_image_t *img, se_rect_t box, se_omr_score_
     if (out->confidence > 1.0) out->confidence = 1.0;
     if (out->confidence < 0.0) out->confidence = 0.0;
     return SE_OK;
+}
+
+se_status_t se_omr_score_box(const se_image_t *img, se_rect_t box, se_omr_score_t *out) {
+    return se_omr_score_box_adaptive(img, box, 245, out);
 }
