@@ -54,6 +54,7 @@ add_library(survey_extract_core STATIC
     src/register/register.c
     src/layout/layout.c
     src/layout/grid_detect.c
+    src/layout/layout_b.c
     src/omr/omr.c
     src/interpret/interpret.c
     src/ocr/ocr.c

@@ -38,4 +38,25 @@ se_status_t se_layout_snap_grid(const se_likert_grid_t *base, const se_box_list_
                                 se_likert_grid_t *snapped);
 bool se_layout_is_blank_likert_page(const se_image_t *img, const se_likert_grid_t *grid);
 
+typedef struct {
+    se_rect_t b1[4], b2[4], b3[2], b4[2];
+    se_rect_t b5[7];
+    se_rect_t b6[6][5];
+    se_rect_t b7[3][5];
+    se_rect_t b7_na[2];
+    bool valid_demo, valid_tables;
+} se_layout_b_t;
+
+typedef struct {
+    char b1[16], b2[16], b3[8], b4[8];
+    int b5[7], b6[6], b7[5];
+} se_front_answers_t;
+
+se_status_t se_layout_detect_front_page(const se_box_list_t *boxes, int img_w, int img_h,
+                                        se_layout_b_t *out);
+se_status_t se_layout_extract_front_answers(const se_image_t *img, const se_layout_b_t *lb,
+                                            se_front_answers_t *out);
+se_status_t se_layout_crop_b11_open_text(const se_image_t *layout_a_img, const char *review_dir,
+                                         const char *respondent_id, char *rel_out, size_t cap);
+
 #endif

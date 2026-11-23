@@ -1,0 +1,141 @@
+#include "survey_extract/layout.h"
+#include "survey_extract/pipeline.h"
+#include <stdlib.h>
+#include <string.h>
+
+static int cmp_y_b(const void *a, const void *b) { return ((const se_rect_t *)a)->y - ((const se_rect_t *)b)->y; }
+static int cmp_x_b(const void *a, const void *b) { return ((const se_rect_t *)a)->x - ((const se_rect_t *)b)->x; }
+
+static int pick_single(const se_image_t *img, uint8_t bg, const se_rect_t *boxes, int n) {
+    int best = -1;
+    double bf = 0.0;
+    for (int i = 0; i < n; ++i) {
+        se_omr_score_t sc;
+        if (se_omr_score_box_adaptive(img, boxes[i], bg, &sc) != SE_OK) continue;
+        double eff = sc.struck_through ? sc.fill_ratio * 0.35 : sc.fill_ratio;
+        if (eff > bf && (sc.marked || eff >= 0.10)) { bf = eff; best = i; }
+    }
+    return best;
+}
+
+se_status_t se_layout_detect_front_page(const se_box_list_t *boxes, int img_w, int img_h,
+                                        se_layout_b_t *out) {
+    if (!boxes || !out || img_w <= 0 || img_h <= 0) return SE_ERR_INVALID_ARG;
+    memset(out, 0, sizeof(*out));
+    se_rect_t *demo = malloc((boxes->count + 1) * sizeof(se_rect_t));
+    se_rect_t *tbl = malloc((boxes->count + 1) * sizeof(se_rect_t));
+    if (!demo || !tbl) { free(demo); free(tbl); return SE_ERR_NOMEM; }
+
+    size_t nd = 0, nt = 0;
+    int y_split = img_h * 48 / 100;
+    int min_tbl = img_w / 72;
+    for (size_t i = 0; i < boxes->count; ++i) {
+        se_rect_t b = boxes->boxes[i];
+        if (b.y > img_h * 27 / 100 && b.y < y_split && b.x < img_w * 60 / 100 &&
+            b.w >= img_w / 95 && b.w <= img_w / 55) {
+            demo[nd++] = b;
+        } else if (b.y >= y_split && b.x > img_w * 50 / 100 && b.w >= min_tbl && b.h >= min_tbl) {
+            tbl[nt++] = b;
+        }
+    }
+
+    int y_tol = img_h / 120;
+    if (y_tol < 8) y_tol = 8;
+
+    if (nd >= 12) {
+        qsort(demo, nd, sizeof(se_rect_t), cmp_y_b);
+        int row = 0;
+        for (size_t i = 0; i < nd && row < 4;) {
+            size_t j = i + 1;
+            while (j < nd && demo[j].y - demo[i].y <= y_tol) j++;
+            size_t cnt = j - i;
+            qsort(demo + i, cnt, sizeof(se_rect_t), cmp_x_b);
+            if (row == 0 && cnt == 4) { memcpy(out->b1, demo + i, 4 * sizeof(se_rect_t)); row++; }
+            else if (row == 1 && cnt == 4) { memcpy(out->b2, demo + i, 4 * sizeof(se_rect_t)); row++; }
+            else if (row == 2 && cnt == 2) { memcpy(out->b3, demo + i, 2 * sizeof(se_rect_t)); row++; }
+            else if (row == 3 && cnt == 2) { memcpy(out->b4, demo + i, 2 * sizeof(se_rect_t)); row++; }
+            i = j;
+        }
+        out->valid_demo = (row == 4);
+    }
+
+    if (nt >= 40) {
+        qsort(tbl, nt, sizeof(se_rect_t), cmp_y_b);
+        int r5 = 0, r6 = 0, r7 = 0, r7n = 0;
+        for (size_t i = 0; i < nt;) {
+            size_t j = i + 1;
+            while (j < nt && tbl[j].y - tbl[i].y <= y_tol) j++;
+            size_t cnt = j - i;
+            qsort(tbl + i, cnt, sizeof(se_rect_t), cmp_x_b);
+            if (r5 < 7 && cnt == 1) out->b5[r5++] = tbl[i];
+            else if (r5 == 7 && r6 < 6 && cnt == 5) { memcpy(out->b6[r6++], tbl + i, 5 * sizeof(se_rect_t)); }
+            else if (r6 == 6 && r7 < 3 && cnt == 5) { memcpy(out->b7[r7++], tbl + i, 5 * sizeof(se_rect_t)); }
+            else if (r7 == 3 && r7n < 2 && cnt == 1) out->b7_na[r7n++] = tbl[i];
+            i = j;
+        }
+        out->valid_tables = (r5 == 7 && r6 == 6 && r7 == 3 && r7n == 2);
+    }
+
+    free(demo);
+    free(tbl);
+    return (out->valid_demo || out->valid_tables) ? SE_OK : SE_ERR_PARSE;
+}
+
+se_status_t se_layout_extract_front_answers(const se_image_t *img, const se_layout_b_t *lb,
+                                            se_front_answers_t *out) {
+    static const char *k_b1[4] = {"female", "male", "other", "none"};
+    static const char *k_b2[4] = {"17-19", "20-25", "26-30", "31+"};
+    static const char *k_yn[2] = {"yes", "no"};
+    if (!img || !lb || !out) return SE_ERR_INVALID_ARG;
+    memset(out, 0, sizeof(*out));
+    uint8_t bg = se_omr_estimate_page_bg(img);
+    if (lb->valid_demo) {
+        int i1 = pick_single(img, bg, lb->b1, 4);
+        int i2 = pick_single(img, bg, lb->b2, 4);
+        int i3 = pick_single(img, bg, lb->b3, 2);
+        int i4 = pick_single(img, bg, lb->b4, 2);
+        if (i1 >= 0) strcpy(out->b1, k_b1[i1]);
+        if (i2 >= 0) strcpy(out->b2, k_b2[i2]);
+        if (i3 >= 0) strcpy(out->b3, k_yn[i3]);
+        if (i4 >= 0) strcpy(out->b4, k_yn[i4]);
+    }
+    if (lb->valid_tables) {
+        for (int r = 0; r < 7; ++r) {
+            se_omr_score_t sc;
+            out->b5[r] = (se_omr_score_box_adaptive(img, lb->b5[r], bg, &sc) == SE_OK && sc.marked) ? 1 : 0;
+        }
+        for (int r = 0; r < 6; ++r) {
+            int c = pick_single(img, bg, lb->b6[r], 5);
+            out->b6[r] = c >= 0 ? c + 1 : -1;
+        }
+        for (int r = 0; r < 3; ++r) {
+            int c = pick_single(img, bg, lb->b7[r], 5);
+            out->b7[r] = c >= 0 ? c + 1 : -1;
+        }
+        for (int r = 0; r < 2; ++r) {
+            se_omr_score_t sc;
+            out->b7[3 + r] = (se_omr_score_box_adaptive(img, lb->b7_na[r], bg, &sc) == SE_OK && sc.marked) ? 1 : -1;
+        }
+    }
+    return SE_OK;
+}
+
+se_status_t se_layout_crop_b11_open_text(const se_image_t *layout_a_img, const char *review_dir,
+                                         const char *respondent_id, char *rel_out, size_t cap) {
+    if (!layout_a_img || !layout_a_img->data || !review_dir || !respondent_id) return SE_ERR_INVALID_ARG;
+    /* On upside-down Layout-A, Q11 "Other reasons (please specify)" sits in top band y=[9%..15%] */
+    se_rect_t roi = {
+        layout_a_img->width * 28 / 100, layout_a_img->height * 9 / 100,
+        layout_a_img->width * 66 / 100, layout_a_img->height * 6 / 100
+    };
+    se_image_t raw_crop = {0}, upright = {0};
+    se_status_t st = se_image_crop(layout_a_img, roi, &raw_crop);
+    if (st != SE_OK) return st;
+    st = se_preprocess_rotate_90(&raw_crop, 180, &upright);
+    se_image_free(&raw_crop);
+    if (st != SE_OK) return st;
+    st = se_review_save_crop(&upright, (se_rect_t){0, 0, upright.width, upright.height},
+                             review_dir, respondent_id, "B11_8T", rel_out, cap);
+    se_image_free(&upright);
+    return st;
+}
