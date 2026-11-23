@@ -81,6 +81,50 @@ se_status_t se_layout_detect_front_page(const se_box_list_t *boxes, int img_w, i
     return (out->valid_demo || out->valid_tables) ? SE_OK : SE_ERR_PARSE;
 }
 
+static int cmp_int_b(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
+
+static void shift_box_arr(se_rect_t *arr, int n, int dx, int dy) {
+    for (int i = 0; i < n; ++i) { arr[i].x += dx; arr[i].y += dy; }
+}
+
+se_status_t se_layout_snap_front_page(const se_layout_b_t *base, const se_box_list_t *page_boxes,
+                                      int img_w, se_layout_b_t *snapped) {
+    if (!base || !snapped) return SE_ERR_INVALID_ARG;
+    *snapped = *base;
+    if (!page_boxes || page_boxes->count == 0 || !base->valid_tables) return SE_OK;
+
+    int dxs[64], dys[64];
+    size_t nd = 0;
+    int search = img_w > 0 ? img_w / 35 : 32;
+    for (int r = 0; r < 6; ++r) {
+        for (int c = 0; c < 5; ++c) {
+            se_rect_t b = base->b6[r][c];
+            int best_d2 = search * search + 1, bdx = 0, bdy = 0;
+            for (size_t i = 0; i < page_boxes->count; ++i) {
+                int ox = page_boxes->boxes[i].x - b.x;
+                int oy = page_boxes->boxes[i].y - b.y;
+                if (ox < -search || ox > search || oy < -search || oy > search) continue;
+                int d2 = ox * ox + oy * oy;
+                if (d2 < best_d2) { best_d2 = d2; bdx = ox; bdy = oy; }
+            }
+            if (best_d2 <= search * search && nd < 64) { dxs[nd] = bdx; dys[nd] = bdy; nd++; }
+        }
+    }
+    if (nd == 0) return SE_OK;
+    qsort(dxs, nd, sizeof(int), cmp_int_b);
+    qsort(dys, nd, sizeof(int), cmp_int_b);
+    int dx = dxs[nd / 2], dy = dys[nd / 2];
+    shift_box_arr(snapped->b1, 4, dx, dy);
+    shift_box_arr(snapped->b2, 4, dx, dy);
+    shift_box_arr(snapped->b3, 2, dx, dy);
+    shift_box_arr(snapped->b4, 2, dx, dy);
+    shift_box_arr(snapped->b5, 7, dx, dy);
+    for (int r = 0; r < 6; ++r) shift_box_arr(snapped->b6[r], 5, dx, dy);
+    for (int r = 0; r < 3; ++r) shift_box_arr(snapped->b7[r], 5, dx, dy);
+    shift_box_arr(snapped->b7_na, 2, dx, dy);
+    return SE_OK;
+}
+
 se_status_t se_layout_extract_front_answers(const se_image_t *img, const se_layout_b_t *lb,
                                             se_front_answers_t *out) {
     static const char *k_b1[4] = {"female", "male", "other", "none"};

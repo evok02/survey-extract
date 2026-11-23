@@ -54,6 +54,8 @@ typedef struct {
 
 se_status_t se_layout_detect_front_page(const se_box_list_t *boxes, int img_w, int img_h,
                                         se_layout_b_t *out);
+se_status_t se_layout_snap_front_page(const se_layout_b_t *base, const se_box_list_t *page_boxes,
+                                      int img_w, se_layout_b_t *snapped);
 se_status_t se_layout_extract_front_answers(const se_image_t *img, const se_layout_b_t *lb,
                                             se_front_answers_t *out);
 se_status_t se_layout_crop_b11_open_text(const se_image_t *layout_a_img, const char *review_dir,
