@@ -1,5 +1,6 @@
 #include "cJSON.h"
 #include "survey_extract/cli.h"
+#include "survey_extract/layout.h"
 #include "survey_extract/pipeline.h"
 #include "survey_extract/platform.h"
 #include <stdio.h>
@@ -36,9 +37,11 @@ se_status_t se_cli_parse(int argc, char **argv, se_cli_args_t *out) {
     } else if (strcmp(argv[1], "run") == 0) out->cmd = SE_CMD_RUN;
     else if (strcmp(argv[1], "inspect") == 0) out->cmd = SE_CMD_INSPECT;
     else if (strcmp(argv[1], "validate") == 0) out->cmd = SE_CMD_VALIDATE;
-    else return SE_ERR_INVALID_ARG;
+    else if (strcmp(argv[1], "template") == 0 && argc >= 3 && strcmp(argv[2], "detect") == 0) {
+        out->cmd = SE_CMD_TEMPLATE_DETECT;
+    } else return SE_ERR_INVALID_ARG;
 
-    for (int i = 2; i < argc; ++i) {
+    for (int i = (out->cmd == SE_CMD_TEMPLATE_DETECT ? 3 : 2); i < argc; ++i) {
         const char *a = argv[i];
         if (strcmp(a, "--template") == 0 && i + 1 < argc)
             copy_str(out->cfg.template_path, sizeof(out->cfg.template_path), argv[++i]);
@@ -64,6 +67,8 @@ se_status_t se_cli_parse(int argc, char **argv, se_cli_args_t *out) {
             else return SE_ERR_INVALID_ARG;
         } else if (strcmp(a, "--deskew") == 0) out->cfg.deskew = true;
         else if (strcmp(a, "--no-deskew") == 0) out->cfg.deskew = false;
+        else if (strcmp(a, "--no-register") == 0) out->cfg.use_register = false;
+        else if (strcmp(a, "--auto-grid") == 0) out->cfg.auto_grid = true;
         else if (strcmp(a, "--overwrite") == 0) out->cfg.overwrite = true;
         else if (strcmp(a, "--json-logs") == 0) out->cfg.json_logs = true;
         else if (strcmp(a, "--dry-run") == 0) out->cfg.dry_run = true;
@@ -74,6 +79,7 @@ se_status_t se_cli_parse(int argc, char **argv, se_cli_args_t *out) {
     if (out->cmd == SE_CMD_RUN && (!out->cfg.template_path[0] || !out->cfg.out_path[0]))
         return SE_ERR_INVALID_ARG;
     if (out->cmd == SE_CMD_VALIDATE && !out->cfg.template_path[0]) return SE_ERR_INVALID_ARG;
+    if (out->cmd == SE_CMD_TEMPLATE_DETECT && !out->cfg.out_path[0]) return SE_ERR_INVALID_ARG;
     if (out->input_count == 0) return SE_ERR_INVALID_ARG;
     return SE_OK;
 }
@@ -275,5 +281,26 @@ se_exit_code_t se_cli_execute(const se_cli_args_t *args) {
     }
     if (args->cmd == SE_CMD_RUN) return run_pipeline(args);
     if (args->cmd == SE_CMD_VALIDATE) return run_validate(args);
+    if (args->cmd == SE_CMD_TEMPLATE_DETECT) {
+        se_doc_info_t info;
+        if (se_ingest_probe(args->inputs[0], &info) != SE_OK || info.page_count <= 0)
+            return SE_EXIT_ALL_FAILED;
+        int lim = info.page_count < 16 ? info.page_count : 16;
+        se_likert_grid_t *gs = calloc((size_t)lim, sizeof(se_likert_grid_t)), cons;
+        if (!gs) return SE_EXIT_FATAL;
+        for (int p = 0; p < lim; ++p) {
+            se_image_t img = {0}; se_box_list_t bx = {0};
+            if (se_ingest_render_page(args->inputs[0], p, 150, &img) == SE_OK &&
+                se_layout_detect_checkboxes(&img, &bx) == SE_OK &&
+                se_layout_classify_page(&bx, img.width, img.height) == SE_LAYOUT_A_GRID) {
+                se_layout_extract_likert_grid(&bx, img.width, img.height, &gs[p]);
+            }
+            se_box_list_free(&bx); se_image_free(&img);
+        }
+        se_status_t st = se_layout_consensus_grid(gs, (size_t)lim, &cons);
+        free(gs);
+        if (st == SE_OK) st = se_layout_write_grid_yaml(args->cfg.out_path, &cons);
+        return st == SE_OK ? SE_EXIT_OK : SE_EXIT_ALL_FAILED;
+    }
     return SE_EXIT_FATAL;
 }

@@ -10,7 +10,8 @@ typedef enum {
     SE_CMD_HELP = 1,
     SE_CMD_RUN = 2,
     SE_CMD_INSPECT = 3,
-    SE_CMD_VALIDATE = 4
+    SE_CMD_VALIDATE = 4,
+    SE_CMD_TEMPLATE_DETECT = 5
 } se_cmd_kind_t;
 
 typedef struct {

@@ -114,6 +114,12 @@ static int test_parallel_worker_pool(void) {
     int out[16] = {0};
     SE_ASSERT_EQ_INT(se_parallel_for(16, 4, square_worker, out), SE_OK);
     for (int i = 0; i < 16; ++i) SE_ASSERT_EQ_INT(out[i], i * i);
+    char *td_argv[] = {"survey-extract", "template", "detect", "in.pdf",
+                       "--out", "out.yml", "--no-register", "--auto-grid"};
+    se_cli_args_t args;
+    SE_ASSERT_EQ_INT(se_cli_parse(8, td_argv, &args), SE_OK);
+    SE_ASSERT_EQ_INT(args.cmd, SE_CMD_TEMPLATE_DETECT);
+    SE_ASSERT(!args.cfg.use_register && args.cfg.auto_grid);
     return SE_TEST_PASS;
 }
 

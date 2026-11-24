@@ -102,7 +102,7 @@ se_status_t se_omr_score_box_adaptive(const se_image_t *img, se_rect_t box,
     double strength = dark > 0 ? ink_sum / (double)dark : 0.0;
     out->fill_ratio = ratio;
     out->marked = ratio >= 0.14;
-    out->struck_through = out->marked && detect_strikethrough(img, box);
+    out->struck_through = out->marked && box.w >= 18 && box.h >= 18 && detect_strikethrough(img, box);
     out->confidence = out->marked ? (0.5 + 0.5 * strength) : (1.0 - ratio);
     if (out->struck_through) out->confidence *= 0.35;
     if (out->confidence > 1.0) out->confidence = 1.0;

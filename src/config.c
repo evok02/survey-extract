@@ -26,6 +26,8 @@ void se_config_init_defaults(se_config_t *cfg) {
     cfg->review_threshold = 0.85;
     cfg->report = SE_REPORT_HTML;
     cfg->deskew = true;
+    cfg->use_register = true;
+    cfg->auto_grid = false;
     cfg->rotate = SE_ROTATE_AUTO;
     cfg->jobs = 1;
     cfg->overwrite = false;

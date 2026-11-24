@@ -23,7 +23,7 @@ typedef struct {
     se_report_kind_t report;
     se_rotate_mode_t rotate;
     se_log_level_t log_level;
-    bool deskew, overwrite, json_logs, dry_run;
+    bool deskew, use_register, auto_grid, overwrite, json_logs, dry_run;
 } se_config_t;
 
 void se_config_init_defaults(se_config_t *cfg);
