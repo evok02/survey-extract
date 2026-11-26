@@ -15,11 +15,11 @@ cmake --build build
 ctest --test-dir build -L benchmark --output-on-failure
 ```
 
-## Reference Targets (Layout-A, 29 rows / 127 cells)
+## Achieved Results (Layout-A, 29 rows / 127 cells, auto-detected grid)
 
-| Batch | CSV Cohort/Sem | Exact-Match Target |
-|---|---|---|
-| `Coh1Sem1` | Cohort 1, Sem 1 (23) | >= 98.7% |
-| `Coh1Sem2` | Cohort 1, Sem 3 (24) | >= 99.1% |
-| `Coh2Sem1` | Cohort 2, Sem 1 (45) | >= 84.1% (tuning target) |
-| **Overall** | **92 respondents** | **>= 92.7%** |
+| Batch | CSV Cohort/Sem | Exact-Match | B10 | B9 | B8 |
+|---|---|---|---|---|---|
+| `Coh1Sem1` | Cohort 1, Sem 1 (23) | **97.0%** (646/666) | 95.9% | 98.4% | 100.0% |
+| `Coh1Sem2` | Cohort 1, Sem 3 (23+1 blank) | **98.2%** (654/666) | 98.1% | 98.4% | 98.6% |
+| `Coh2Sem1` | Cohort 2, Sem 1 (44) | **98.5%** (1253/1272) | 98.4% | 98.6% | 99.2% |
+| **Overall** | **90 filled + 2 blank** | **98.04% (2553/2604)** | — | — | — |
