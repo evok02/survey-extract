@@ -47,6 +47,7 @@ static int score_likert_row(const se_image_t *img, uint8_t bg, const se_likert_g
 }
 
 static se_status_t run_batch(const char *pdf_path, const batch_spec_t *spec, int dpi,
+                             bool do_snap, bool do_adaptive,
                              batch_stats_t *st_out, FILE *pred_fp, int *next_id) {
     se_doc_info_t info;
     double t0 = se_monotonic_ms();
@@ -82,13 +83,13 @@ static se_status_t run_batch(const char *pdf_path, const batch_spec_t *spec, int
         if (se_ingest_render_page(pdf_path, p, dpi, &img) != SE_OK) continue;
         if (se_layout_detect_checkboxes(&img, &boxes) == SE_OK &&
             se_layout_classify_page(&boxes, img.width, img.height) == SE_LAYOUT_A_GRID) {
-            se_likert_grid_t snapped;
-            se_layout_snap_grid(&cons, &boxes, &snapped);
+            se_likert_grid_t snapped = cons;
+            if (do_snap) se_layout_snap_grid(&cons, &boxes, &snapped);
             if (se_layout_is_blank_likert_page(&img, &snapped)) {
                 st_out->blanks++;
             } else {
                 st_out->layout_a++;
-                uint8_t bg = se_omr_estimate_page_bg(&img);
+                uint8_t bg = do_adaptive ? se_omr_estimate_page_bg(&img) : 245;
                 int vals[29];
                 for (int r = 0; r < 29; ++r) {
                     int m = 0;
@@ -137,11 +138,14 @@ int main(int argc, char **argv) {
     const char *out_md = "benchmark/REPORT.md";
     const char *pred_csv = NULL;
     int dpi = 150;
+    bool do_snap = true, do_adaptive = true;
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--examples-dir") == 0 && i + 1 < argc) examples_dir = argv[++i];
         else if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) out_md = argv[++i];
         else if (strcmp(argv[i], "--pred-csv") == 0 && i + 1 < argc) pred_csv = argv[++i];
         else if (strcmp(argv[i], "--dpi") == 0 && i + 1 < argc) dpi = atoi(argv[++i]);
+        else if (strcmp(argv[i], "--no-snap") == 0) do_snap = false;
+        else if (strcmp(argv[i], "--fixed-bg") == 0) do_adaptive = false;
     }
     FILE *pred_fp = NULL;
     if (pred_csv) {
@@ -159,7 +163,8 @@ int main(int argc, char **argv) {
         char pdf[512];
         if (se_path_join(pdf, sizeof(pdf), examples_dir, k_batches[i].filename) != SE_OK) return 2;
         if (!se_path_exists(pdf)) { if (pred_fp) fclose(pred_fp); return 77; }
-        se_status_t st = run_batch(pdf, &k_batches[i], dpi, &stats[i], pred_fp, &next_id);
+        se_status_t st = run_batch(pdf, &k_batches[i], dpi, do_snap, do_adaptive,
+                                   &stats[i], pred_fp, &next_id);
         if (st != SE_OK) {
             fprintf(stderr, "error: batch %s failed: %s\n", k_batches[i].name, se_status_str(st));
             if (pred_fp) fclose(pred_fp);

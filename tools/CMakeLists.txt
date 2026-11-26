@@ -4,6 +4,9 @@ target_link_libraries(se-benchmark PRIVATE survey_extract_core survey_extract_ev
 add_executable(se-eval-answers eval_against_answers.c)
 target_link_libraries(se-eval-answers PRIVATE survey_extract_core survey_extract_eval)
 
+add_executable(se-ablations run_ablations.c)
+target_link_libraries(se-ablations PRIVATE survey_extract_core)
+
 if(SE_BUILD_TESTS)
     add_test(NAME benchmark_consistency
              COMMAND se-benchmark --examples-dir "${CMAKE_SOURCE_DIR}/examples"
