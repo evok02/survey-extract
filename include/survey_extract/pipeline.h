@@ -55,6 +55,22 @@ void se_form_result_free(se_form_result_t *form);
 se_status_t se_preprocess_deskew(const se_image_t *src, se_image_t *dst, double *angle_deg);
 se_status_t se_preprocess_binarize(const se_image_t *src, se_image_t *dst);
 se_status_t se_preprocess_rotate_90(const se_image_t *src, int deg, se_image_t *dst);
+
+typedef struct {
+    double x[4], y[4]; /* TL, TR, BR, BL */
+} se_quad_t;
+
+typedef struct {
+    double blur_score;
+    double contrast;
+    bool acceptable;
+} se_quality_t;
+
+se_status_t se_preprocess_find_page_quad(const se_image_t *src, se_quad_t *out);
+se_status_t se_preprocess_unwarp_quad(const se_image_t *src, const se_quad_t *quad,
+                                      int out_w, int out_h, se_image_t *dst);
+se_status_t se_preprocess_normalize_lighting(const se_image_t *src, se_image_t *dst);
+se_status_t se_ingest_quality_check(const se_image_t *img, se_quality_t *out);
 se_status_t se_register_page(const se_image_t *ref, const se_image_t *scan,
                              se_image_t *aligned, se_reg_result_t *res);
 double se_register_confidence_factor(double residual);

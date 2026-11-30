@@ -51,6 +51,7 @@ add_library(survey_extract_core STATIC
     src/ingest/born_digital.c
     src/classify/classify.c
     src/preprocess/preprocess.c
+    src/preprocess/photo.c
     src/register/register.c
     src/layout/layout.c
     src/layout/grid_detect.c
