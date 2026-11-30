@@ -110,11 +110,93 @@ se_status_t se_preprocess_unwarp_quad(const se_image_t *src, const se_quad_t *qu
 }
 
 se_status_t se_preprocess_normalize_lighting(const se_image_t *src, se_image_t *dst) {
-    (void)src; (void)dst;
-    return SE_ERR_NOT_IMPLEMENTED;
+    if (!src || !src->data || !dst) return SE_ERR_INVALID_ARG;
+    se_image_t gray = {0};
+    const se_image_t *g = src;
+    if (src->channels != 1) {
+        se_status_t st = se_image_to_gray(src, &gray);
+        if (st != SE_OK) return st;
+        g = &gray;
+    }
+    int w = g->width, h = g->height;
+    se_status_t st = se_image_alloc(dst, w, h, 1);
+    if (st != SE_OK) { se_image_free(&gray); return st; }
+
+    size_t iw = (size_t)(w + 1);
+    double *integ = calloc(iw * (size_t)(h + 1), sizeof(double));
+    if (!integ) { se_image_free(&gray); se_image_free(dst); return SE_ERR_NOMEM; }
+    for (int y = 0; y < h; ++y) {
+        double rs = 0.0;
+        const uint8_t *row = g->data + y * g->stride;
+        for (int x = 0; x < w; ++x) {
+            rs += (double)row[x];
+            integ[(size_t)(y + 1) * iw + (size_t)(x + 1)] = integ[(size_t)y * iw + (size_t)(x + 1)] + rs;
+        }
+    }
+    int rad = (w < h ? w : h) / 16;
+    if (rad < 16) rad = 16;
+    if (rad > 64) rad = 64;
+    for (int y = 0; y < h; ++y) {
+        int y0 = y - rad < 0 ? 0 : y - rad;
+        int y1 = y + rad >= h ? h - 1 : y + rad;
+        const uint8_t *sr = g->data + y * g->stride;
+        uint8_t *dr = dst->data + y * dst->stride;
+        for (int x = 0; x < w; ++x) {
+            int x0 = x - rad < 0 ? 0 : x - rad;
+            int x1 = x + rad >= w ? w - 1 : x + rad;
+            double area = (double)((x1 - x0 + 1) * (y1 - y0 + 1));
+            double sum = integ[(size_t)(y1 + 1) * iw + (size_t)(x1 + 1)]
+                       - integ[(size_t)y0 * iw + (size_t)(x1 + 1)]
+                       - integ[(size_t)(y1 + 1) * iw + (size_t)x0]
+                       + integ[(size_t)y0 * iw + (size_t)x0];
+            double bg = sum / area;
+            double v = bg > 12.0 ? ((double)sr[x] / bg) * 245.0 : (double)sr[x];
+            dr[x] = (uint8_t)(v < 0.0 ? 0 : (v > 255.0 ? 255 : v + 0.5));
+        }
+    }
+    free(integ);
+    se_image_free(&gray);
+    return SE_OK;
 }
 
 se_status_t se_ingest_quality_check(const se_image_t *img, se_quality_t *out) {
-    (void)img; (void)out;
-    return SE_ERR_NOT_IMPLEMENTED;
+    if (!img || !img->data || !out || img->width < 3 || img->height < 3) return SE_ERR_INVALID_ARG;
+    se_image_t gray = {0};
+    const se_image_t *g = img;
+    if (img->channels != 1) {
+        se_status_t st = se_image_to_gray(img, &gray);
+        if (st != SE_OK) return st;
+        g = &gray;
+    }
+    int w = g->width, h = g->height;
+    int step = w > 1000 ? 2 : 1;
+    double sum = 0.0, sum2 = 0.0;
+    size_t n = 0, hist[256] = {0};
+    for (int y = 1; y < h - 1; y += step) {
+        const uint8_t *up = g->data + (y - 1) * g->stride;
+        const uint8_t *mid = g->data + y * g->stride;
+        const uint8_t *dn = g->data + (y + 1) * g->stride;
+        for (int x = 1; x < w - 1; x += step) {
+            double lap = (double)up[x] + (double)dn[x] + (double)mid[x - 1]
+                       + (double)mid[x + 1] - 4.0 * (double)mid[x];
+            sum += lap;
+            sum2 += lap * lap;
+            hist[mid[x]]++;
+            n++;
+        }
+    }
+    double mean = n > 0 ? sum / (double)n : 0.0;
+    double var = n > 0 ? (sum2 / (double)n) - mean * mean : 0.0;
+    size_t p5 = n / 20, p95 = (n * 95) / 100, acc = 0;
+    int v5 = 0, v95 = 255;
+    for (int i = 0; i < 256; ++i) {
+        acc += hist[i];
+        if (acc >= p5 && v5 == 0) v5 = i;
+        if (acc >= p95) { v95 = i; break; }
+    }
+    out->blur_score = var > 0.0 ? var : 0.0;
+    out->contrast = (double)(v95 - v5) / 255.0;
+    out->acceptable = (out->blur_score >= 25.0 && out->contrast >= 0.15);
+    se_image_free(&gray);
+    return SE_OK;
 }
