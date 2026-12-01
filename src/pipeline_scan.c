@@ -42,13 +42,18 @@ se_status_t se_extract_scanned_form(const char *path, se_doc_kind_t kind,
     size_t ai = 0;
     for (size_t p = 0; p < tpl->page_count; ++p) {
         const se_page_template_t *pg = &tpl->pages[p];
-        se_image_t raw = {0}, rot = {0}, proc = {0};
+        se_image_t raw = {0}, rot = {0}, lit = {0}, proc = {0};
         se_status_t st = se_ingest_render_page(path, pg->index, cfg->dpi, &raw);
         if (st != SE_OK) { se_form_result_free(out); return st; }
 
         const se_image_t *cur = &raw;
         if (cfg->rotate == SE_ROTATE_90 || cfg->rotate == SE_ROTATE_180 || cfg->rotate == SE_ROTATE_270) {
             if (se_preprocess_rotate_90(cur, (int)cfg->rotate, &rot) == SE_OK) cur = &rot;
+        }
+        se_quality_t qual = {100.0, 1.0, true};
+        se_ingest_quality_check(cur, &qual);
+        if (kind == SE_DOC_PHOTO_IMAGE && se_preprocess_normalize_lighting(cur, &lit) == SE_OK) {
+            cur = &lit;
         }
         if (cfg->deskew) {
             double ang = 0.0;
@@ -61,8 +66,8 @@ se_status_t se_extract_scanned_form(const char *path, se_doc_kind_t kind,
             if (q.option_count > 0) {
                 sopts = malloc(q.option_count * sizeof(se_option_def_t));
                 if (!sopts) {
-                    se_image_free(&raw); se_image_free(&rot); se_image_free(&proc);
-                    se_form_result_free(out); return SE_ERR_NOMEM;
+                    se_image_free(&raw); se_image_free(&rot); se_image_free(&lit);
+                    se_image_free(&proc); se_form_result_free(out); return SE_ERR_NOMEM;
                 }
                 for (size_t oi = 0; oi < q.option_count; ++oi) {
                     sopts[oi] = q.options[oi];
@@ -83,8 +88,12 @@ se_status_t se_extract_scanned_form(const char *path, se_doc_kind_t kind,
             }
             free(sopts);
             if (st != SE_OK) {
-                se_image_free(&raw); se_image_free(&rot); se_image_free(&proc);
-                se_form_result_free(out); return st;
+                se_image_free(&raw); se_image_free(&rot); se_image_free(&lit);
+                se_image_free(&proc); se_form_result_free(out); return st;
+            }
+            if (!qual.acceptable) {
+                rec->confidence *= 0.65;
+                rec->needs_review = true;
             }
             snprintf(rec->respondent_id, sizeof(rec->respondent_id), "%s", out->respondent_id);
             snprintf(rec->source_file, sizeof(rec->source_file), "%s", path);
@@ -98,6 +107,7 @@ se_status_t se_extract_scanned_form(const char *path, se_doc_kind_t kind,
         }
         se_image_free(&raw);
         se_image_free(&rot);
+        se_image_free(&lit);
         se_image_free(&proc);
     }
     out->answer_count = ai;
