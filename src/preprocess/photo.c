@@ -187,15 +187,16 @@ se_status_t se_ingest_quality_check(const se_image_t *img, se_quality_t *out) {
     }
     double mean = n > 0 ? sum / (double)n : 0.0;
     double var = n > 0 ? (sum2 / (double)n) - mean * mean : 0.0;
-    size_t p5 = n / 20, p95 = (n * 95) / 100, acc = 0;
-    int v5 = 0, v95 = 255;
+    size_t p1 = n / 200, p95 = (n * 95) / 100, acc = 0;
+    int v1 = -1, v95 = 255;
     for (int i = 0; i < 256; ++i) {
         acc += hist[i];
-        if (acc >= p5 && v5 == 0) v5 = i;
+        if (acc >= p1 && v1 < 0) v1 = i;
         if (acc >= p95) { v95 = i; break; }
     }
+    if (v1 < 0) v1 = 0;
     out->blur_score = var > 0.0 ? var : 0.0;
-    out->contrast = (double)(v95 - v5) / 255.0;
+    out->contrast = (double)(v95 - v1) / 255.0;
     out->acceptable = (out->blur_score >= 25.0 && out->contrast >= 0.15);
     se_image_free(&gray);
     return SE_OK;
