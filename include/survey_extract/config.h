@@ -27,6 +27,7 @@ typedef struct {
 } se_config_t;
 
 void se_config_init_defaults(se_config_t *cfg);
+se_status_t se_config_load_file(const char *path, se_config_t *cfg);
 se_status_t se_config_validate(const se_config_t *cfg);
 
 #endif

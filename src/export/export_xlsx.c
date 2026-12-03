@@ -120,7 +120,7 @@ se_status_t se_export_xlsx(const char *path, const se_form_result_t *forms, size
     }
     sb_str(&sh, "</row>");
     for (size_t i = 0; i < n; ++i) {
-        char rb[32];
+        char rb[64];
         snprintf(rb, sizeof(rb), "<row r=\"%zu\"><c t=\"inlineStr\"><is><t>", i + 2);
         sb_str(&sh, rb); sb_xml_esc(&sh, forms[i].respondent_id); sb_str(&sh, "</t></is></c>");
         for (size_t k = 0; k < nq; ++k) {

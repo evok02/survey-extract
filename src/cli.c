@@ -42,6 +42,15 @@ se_status_t se_cli_parse(int argc, char **argv, se_cli_args_t *out) {
     } else return SE_ERR_INVALID_ARG;
 
     for (int i = (out->cmd == SE_CMD_TEMPLATE_DETECT ? 3 : 2); i < argc; ++i) {
+        if (strcmp(argv[i], "--config") == 0 && i + 1 < argc) {
+            copy_str(out->cfg.config_path, sizeof(out->cfg.config_path), argv[++i]);
+            if (se_config_load_file(out->cfg.config_path, &out->cfg) != SE_OK) {
+                return SE_ERR_INVALID_ARG;
+            }
+        }
+    }
+
+    for (int i = (out->cmd == SE_CMD_TEMPLATE_DETECT ? 3 : 2); i < argc; ++i) {
         const char *a = argv[i];
         if (strcmp(a, "--template") == 0 && i + 1 < argc)
             copy_str(out->cfg.template_path, sizeof(out->cfg.template_path), argv[++i]);

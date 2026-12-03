@@ -13,6 +13,17 @@ static int test_config_defaults_and_bounds(void) {
     SE_ASSERT_EQ_INT(se_config_validate(&cfg), SE_OK);
     cfg.review_threshold = 1.5;
     SE_ASSERT_EQ_INT(se_config_validate(&cfg), SE_ERR_INVALID_ARG);
+
+    FILE *fp = se_fopen_utf8("tmp_defaults.toml", "wb");
+    SE_ASSERT(fp != NULL);
+    fputs("# defaults\ndpi = 200\njobs = 4\nreview_threshold = 0.75\nlang = \"eng\"\n", fp);
+    fclose(fp);
+    se_config_init_defaults(&cfg);
+    SE_ASSERT_EQ_INT(se_config_load_file("tmp_defaults.toml", &cfg), SE_OK);
+    SE_ASSERT_EQ_INT(cfg.dpi, 200);
+    SE_ASSERT_EQ_INT(cfg.jobs, 4);
+    SE_ASSERT_EQ_DBL(cfg.review_threshold, 0.75, 1e-9);
+    SE_ASSERT_EQ_STR(cfg.lang, "eng");
     return SE_TEST_PASS;
 }
 
