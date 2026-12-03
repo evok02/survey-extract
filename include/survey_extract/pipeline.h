@@ -94,6 +94,7 @@ bool se_ocr_resolve_tessdata(const char *override_dir, char *out, size_t cap);
 /* Review & export */
 se_status_t se_export_csv(const char *path, const se_form_result_t *forms, size_t n);
 se_status_t se_export_json(const char *path, const se_form_result_t *forms, size_t n);
+se_status_t se_export_xlsx(const char *path, const se_form_result_t *forms, size_t n);
 se_status_t se_review_save_crop(const se_image_t *img, se_rect_t roi, const char *review_dir,
                                 const char *respondent_id, const char *qid,
                                 char *rel_path_out, size_t cap);

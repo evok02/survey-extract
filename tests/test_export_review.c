@@ -36,6 +36,8 @@ static int test_csv_and_json_export(void) {
     SE_XFAIL_IF_NOT_IMPL(st, "se_export_json");
     SE_ASSERT_EQ_INT(st, SE_OK);
     SE_ASSERT(se_path_exists("tmp_out.json"));
+    SE_ASSERT_EQ_INT(se_export_xlsx("tmp_out.xlsx", &form, 1), SE_OK);
+    SE_ASSERT(se_path_exists("tmp_out.xlsx"));
     return SE_TEST_PASS;
 }
 

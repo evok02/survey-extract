@@ -190,6 +190,10 @@ static se_exit_code_t run_pipeline(const se_cli_args_t *args) {
             se_path_join(out_file, sizeof(out_file), args->cfg.out_path, "results.json") == SE_OK) {
             se_export_json(out_file, forms, ok);
         }
+        if ((args->cfg.formats & SE_FMT_XLSX) &&
+            se_path_join(out_file, sizeof(out_file), args->cfg.out_path, "results.xlsx") == SE_OK) {
+            se_export_xlsx(out_file, forms, ok);
+        }
         if (se_path_join(out_file, sizeof(out_file), args->cfg.out_path, "review.json") == SE_OK) {
             se_review_write_sidecar(out_file, forms, ok);
         }

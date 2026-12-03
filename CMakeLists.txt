@@ -61,6 +61,7 @@ add_library(survey_extract_core STATIC
     src/ocr/ocr.c
     src/schema/template_yaml.c
     src/export/export.c
+    src/export/export_xlsx.c
     src/review/review.c
     src/pipeline_scan.c
     src/cli.c
