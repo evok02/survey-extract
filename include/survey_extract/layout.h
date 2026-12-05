@@ -34,6 +34,8 @@ se_status_t se_layout_extract_likert_grid(const se_box_list_t *boxes, int img_w,
 se_status_t se_layout_consensus_grid(const se_likert_grid_t *grids, size_t n,
                                      se_likert_grid_t *out);
 se_status_t se_layout_write_grid_yaml(const char *path, const se_likert_grid_t *grid);
+se_status_t se_layout_write_generic_yaml(const char *path, const se_box_list_t *boxes,
+                                         int img_w, int img_h);
 se_status_t se_layout_snap_grid(const se_likert_grid_t *base, const se_box_list_t *page_boxes,
                                 se_likert_grid_t *snapped);
 bool se_layout_is_blank_likert_page(const se_image_t *img, const se_likert_grid_t *grid);

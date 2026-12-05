@@ -7,9 +7,16 @@
 static int test_detect_checkboxes_synthetic(void) {
     se_image_t img;
     se_box_list_t boxes;
+    se_template_t tpl;
     SE_ASSERT_EQ_INT(se_fixture_make_checkbox_row(&img, 4, 44, 1, false, false, 0, 0), SE_OK);
     SE_ASSERT_EQ_INT(se_layout_detect_checkboxes(&img, &boxes), SE_OK);
     SE_ASSERT_EQ_INT(boxes.count, 4);
+    SE_ASSERT_EQ_INT(se_layout_write_generic_yaml("tmp_generic.yml", &boxes,
+                                                  img.width, img.height), SE_OK);
+    SE_ASSERT_EQ_INT(se_template_load_yaml("tmp_generic.yml", &tpl), SE_OK);
+    SE_ASSERT_EQ_INT(tpl.pages[0].question_count, 1);
+    SE_ASSERT_EQ_INT(tpl.pages[0].questions[0].option_count, 4);
+    se_template_free(&tpl);
     se_box_list_free(&boxes);
     se_image_free(&img);
     return SE_TEST_PASS;

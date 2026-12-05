@@ -174,3 +174,36 @@ se_status_t se_layout_write_grid_yaml(const char *path, const se_likert_grid_t *
     fclose(fp);
     return SE_OK;
 }
+
+se_status_t se_layout_write_generic_yaml(const char *path, const se_box_list_t *boxes,
+                                         int img_w, int img_h) {
+    if (!path || !boxes || boxes->count == 0 || img_w <= 0 || img_h <= 0) return SE_ERR_INVALID_ARG;
+    se_rect_t *sorted = malloc(boxes->count * sizeof(se_rect_t));
+    if (!sorted) return SE_ERR_NOMEM;
+    memcpy(sorted, boxes->boxes, boxes->count * sizeof(se_rect_t));
+    qsort(sorted, boxes->count, sizeof(se_rect_t), cmp_y);
+
+    FILE *fp = se_fopen_utf8(path, "wb");
+    if (!fp) { free(sorted); return SE_ERR_IO; }
+    fprintf(fp, "survey_id: auto_detected_v1\nlanguages: [deu, eng]\npages:\n  - index: 0\n"
+                "    size: [%d, %d]\n    questions:\n", img_w, img_h);
+    int y_tol = img_h / 120;
+    if (y_tol < 8) y_tol = 8;
+    int qnum = 1;
+    for (size_t i = 0; i < boxes->count;) {
+        size_t j = i + 1;
+        while (j < boxes->count && sorted[j].y - sorted[i].y <= y_tol) j++;
+        size_t cnt = j - i;
+        qsort(sorted + i, cnt, sizeof(se_rect_t), cmp_x);
+        fprintf(fp, "      - id: Q%d\n        type: single_choice\n        options:\n", qnum++);
+        for (size_t c = 0; c < cnt; ++c) {
+            se_rect_t b = sorted[i + c];
+            fprintf(fp, "          - {value: \"opt_%zu\", region: [%d, %d, %d, %d], kind: checkbox}\n",
+                    c + 1, b.x, b.y, b.w, b.h);
+        }
+        i = j;
+    }
+    fclose(fp);
+    free(sorted);
+    return SE_OK;
+}

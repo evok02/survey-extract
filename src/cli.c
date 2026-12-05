@@ -321,7 +321,16 @@ se_exit_code_t se_cli_execute(const se_cli_args_t *args) {
         }
         se_status_t st = se_layout_consensus_grid(gs, (size_t)lim, &cons);
         free(gs);
-        if (st == SE_OK) st = se_layout_write_grid_yaml(args->cfg.out_path, &cons);
+        if (st == SE_OK) {
+            st = se_layout_write_grid_yaml(args->cfg.out_path, &cons);
+        } else {
+            se_image_t img = {0}; se_box_list_t bx = {0};
+            if (se_ingest_render_page(args->inputs[0], 0, 150, &img) == SE_OK &&
+                se_layout_detect_checkboxes(&img, &bx) == SE_OK) {
+                st = se_layout_write_generic_yaml(args->cfg.out_path, &bx, img.width, img.height);
+            }
+            se_box_list_free(&bx); se_image_free(&img);
+        }
         return st == SE_OK ? SE_EXIT_OK : SE_EXIT_ALL_FAILED;
     }
     return SE_EXIT_FATAL;
