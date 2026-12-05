@@ -1,6 +1,7 @@
 #include "cJSON.h"
 #include "survey_extract/cli.h"
 #include "survey_extract/layout.h"
+#include "survey_extract/log.h"
 #include "survey_extract/pipeline.h"
 #include "survey_extract/platform.h"
 #include <stdio.h>
@@ -78,7 +79,14 @@ se_status_t se_cli_parse(int argc, char **argv, se_cli_args_t *out) {
         else if (strcmp(a, "--no-deskew") == 0) out->cfg.deskew = false;
         else if (strcmp(a, "--no-register") == 0) out->cfg.use_register = false;
         else if (strcmp(a, "--auto-grid") == 0) out->cfg.auto_grid = true;
-        else if (strcmp(a, "--overwrite") == 0) out->cfg.overwrite = true;
+        else if (strcmp(a, "--log-level") == 0 && i + 1 < argc) {
+            const char *v = argv[++i];
+            if (strcmp(v, "debug") == 0) out->cfg.log_level = SE_LOG_DEBUG;
+            else if (strcmp(v, "info") == 0) out->cfg.log_level = SE_LOG_INFO;
+            else if (strcmp(v, "warn") == 0) out->cfg.log_level = SE_LOG_WARN;
+            else if (strcmp(v, "error") == 0) out->cfg.log_level = SE_LOG_ERROR;
+            else return SE_ERR_INVALID_ARG;
+        } else if (strcmp(a, "--overwrite") == 0) out->cfg.overwrite = true;
         else if (strcmp(a, "--json-logs") == 0) out->cfg.json_logs = true;
         else if (strcmp(a, "--dry-run") == 0) out->cfg.dry_run = true;
         else if (a[0] == '-') return SE_ERR_INVALID_ARG;
@@ -280,6 +288,7 @@ static se_exit_code_t run_validate(const se_cli_args_t *args) {
 
 se_exit_code_t se_cli_execute(const se_cli_args_t *args) {
     if (!args) return SE_EXIT_FATAL;
+    se_log_configure(args->cfg.log_level, args->cfg.json_logs);
     if (args->cmd == SE_CMD_HELP) {
         puts("Usage: survey-extract <run|inspect|validate> [options] <inputs...>");
         return SE_EXIT_OK;

@@ -45,6 +45,7 @@ endif()
 
 add_library(survey_extract_core STATIC
     src/config.c
+    src/log.c
     ${SE_PLATFORM_SRC}
     src/ingest/ingest.c
     src/ingest/image_io.c
