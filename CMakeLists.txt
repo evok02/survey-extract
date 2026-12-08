@@ -90,6 +90,8 @@ endif()
 add_executable(survey-extract src/main.c)
 target_link_libraries(survey-extract PRIVATE survey_extract_core)
 install(TARGETS survey-extract RUNTIME DESTINATION bin)
+install(DIRECTORY templates/ DESTINATION templates)
+install(FILES README.md docs/building_windows.md DESTINATION .)
 
 add_subdirectory(eval)
 

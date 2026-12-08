@@ -11,6 +11,8 @@
 se_status_t se_file_list_push(se_file_list_t *list, const char *path);
 void se_file_list_sort(se_file_list_t *list);
 
+void se_platform_init(void) {}
+
 bool se_path_exists(const char *path) {
     struct stat st;
     return path && stat(path, &st) == 0;

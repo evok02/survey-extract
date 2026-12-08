@@ -24,6 +24,21 @@ se_status_t se_path_join(char *out, size_t out_sz, const char *a, const char *b)
     return SE_OK;
 }
 
+void se_path_dirname(const char *path, char *out, size_t out_sz) {
+    if (!out || out_sz == 0) return;
+    out[0] = '\0';
+    if (!path) return;
+    const char *last = NULL;
+    for (const char *p = path; *p; ++p) {
+        if (*p == '/' || *p == '\\') last = p;
+    }
+    if (!last) return;
+    size_t n = (size_t)(last - path);
+    if (n >= out_sz) n = out_sz - 1;
+    memcpy(out, path, n);
+    out[n] = '\0';
+}
+
 se_status_t se_file_list_push(se_file_list_t *list, const char *path) {
     size_t len = strlen(path);
     char **tmp = realloc(list->items, (list->count + 1) * sizeof(char *));

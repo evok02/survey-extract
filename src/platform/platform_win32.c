@@ -2,10 +2,16 @@
 #define WIN32_LEAN_AND_MEAN
 #include "survey_extract/platform.h"
 #include <stdlib.h>
+#include <string.h>
 #include <windows.h>
 
 se_status_t se_file_list_push(se_file_list_t *list, const char *path);
 void se_file_list_sort(se_file_list_t *list);
+
+void se_platform_init(void) {
+    SetConsoleOutputCP(CP_UTF8);
+    SetConsoleCP(CP_UTF8);
+}
 
 static int to_wide(const char *utf8, wchar_t *out, int cap) {
     return MultiByteToWideChar(CP_UTF8, 0, utf8, -1, out, cap);
@@ -57,13 +63,18 @@ se_status_t se_collect_inputs(const char *const *inputs, size_t n, se_file_list_
     out->count = 0;
     for (size_t i = 0; i < n; ++i) {
         wchar_t wp[512];
+        char dir[512], full[512];
         WIN32_FIND_DATAW fd;
         HANDLE h;
+        se_path_dirname(inputs[i], dir, sizeof(dir));
         if (!to_wide(inputs[i], wp, 512) || (h = FindFirstFileW(wp, &fd)) == INVALID_HANDLE_VALUE) continue;
         do {
             char utf8[512];
             if (WideCharToMultiByte(CP_UTF8, 0, fd.cFileName, -1, utf8, 512, NULL, NULL) > 1) {
-                if (se_file_list_push(out, utf8) != SE_OK) {
+                if (strcmp(utf8, ".") == 0 || strcmp(utf8, "..") == 0) continue;
+                const char *entry = utf8;
+                if (dir[0] && se_path_join(full, sizeof(full), dir, utf8) == SE_OK) entry = full;
+                if (se_file_list_push(out, entry) != SE_OK) {
                     FindClose(h);
                     se_file_list_free(out);
                     return SE_ERR_NOMEM;
