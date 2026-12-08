@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  linux-asan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install C dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake pkg-config libyaml-dev libmupdf-dev \
+            libtesseract-dev libleptonica-dev tesseract-ocr-eng tesseract-ocr-deu
+      - name: Configure and build (ASan + UBSan)
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Debug -DSE_ENABLE_SANITIZERS=ON
+          cmake --build build -j4
+      - name: Run fast test suite
+        run: ctest --test-dir build -L fast --output-on-failure
+
+  windows-ucrt64:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-libyaml
+            mingw-w64-ucrt-x86_64-mupdf
+            mingw-w64-ucrt-x86_64-tesseract-ocr
+            mingw-w64-ucrt-x86_64-leptonica
+      - name: Configure and build (Release)
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+      - name: Run fast test suite
+        run: ctest --test-dir build -L fast --output-on-failure
+      - name: Package portable Windows ZIP
+        run: cpack --config build/CPackConfig.cmake -B dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: survey-extract-win64
+          path: dist/*.zip
