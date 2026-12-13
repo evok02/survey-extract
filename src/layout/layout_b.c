@@ -81,6 +81,63 @@ se_status_t se_layout_detect_front_page(const se_box_list_t *boxes, int img_w, i
     return (out->valid_demo || out->valid_tables) ? SE_OK : SE_ERR_PARSE;
 }
 
+typedef struct {
+    long sx, sy, sw, sh;
+    int count;
+} box_cluster_t;
+
+se_status_t se_layout_detect_front_consensus(const se_box_list_t *pages, size_t n,
+                                             int img_w, int img_h, se_layout_b_t *out) {
+    if (!pages || n == 0 || !out || img_w <= 0 || img_h <= 0) return SE_ERR_INVALID_ARG;
+    if (n == 1) return se_layout_detect_front_page(&pages[0], img_w, img_h, out);
+
+    box_cluster_t *cl = calloc(1024, sizeof(box_cluster_t));
+    if (!cl) return SE_ERR_NOMEM;
+    size_t nc = 0;
+    int tol = img_w / 100;
+    if (tol < 10) tol = 10;
+
+    for (size_t p = 0; p < n; ++p) {
+        for (size_t i = 0; i < pages[p].count; ++i) {
+            se_rect_t b = pages[p].boxes[i];
+            size_t match = nc;
+            for (size_t c = 0; c < nc; ++c) {
+                int cx = (int)(cl[c].sx / cl[c].count);
+                int cy = (int)(cl[c].sy / cl[c].count);
+                int cw = (int)(cl[c].sw / cl[c].count);
+                if (abs(b.x - cx) <= tol && abs(b.y - cy) <= tol && abs(b.w - cw) <= 6) {
+                    match = c;
+                    break;
+                }
+            }
+            if (match == nc && nc < 1024) nc++;
+            if (match < nc) {
+                cl[match].sx += b.x; cl[match].sy += b.y;
+                cl[match].sw += b.w; cl[match].sh += b.h;
+                cl[match].count++;
+            }
+        }
+    }
+
+    int min_votes = n >= 4 ? (int)(n / 3) : 2;
+    se_rect_t *merged = malloc((nc + 1) * sizeof(se_rect_t));
+    if (!merged) { free(cl); return SE_ERR_NOMEM; }
+    size_t nm = 0;
+    for (size_t c = 0; c < nc; ++c) {
+        if (cl[c].count >= min_votes) {
+            merged[nm++] = (se_rect_t){
+                (int)(cl[c].sx / cl[c].count), (int)(cl[c].sy / cl[c].count),
+                (int)(cl[c].sw / cl[c].count), (int)(cl[c].sh / cl[c].count)
+            };
+        }
+    }
+    se_box_list_t bl = {merged, nm};
+    se_status_t st = se_layout_detect_front_page(&bl, img_w, img_h, out);
+    free(merged);
+    free(cl);
+    return st;
+}
+
 static int cmp_int_b(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
 
 static void shift_box_arr(se_rect_t *arr, int n, int dx, int dy) {

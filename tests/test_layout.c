@@ -104,6 +104,23 @@ static int test_layout_b_snap_and_b11_crop(void) {
                      SE_OK);
     SE_ASSERT_EQ_STR(rel, "resp_01_B11_8T.png");
     se_image_free(&img);
+
+    /* Multi-page consensus recovers all 12 demo boxes even if each page misses 1 */
+    se_rect_t p0[11], p1[11], p2[11];
+    const se_rect_t full[12] = {
+        {108, 551, 15, 15}, {251, 551, 15, 15}, {375, 551, 15, 15}, {504, 551, 15, 15},
+        {108, 627, 15, 15}, {251, 627, 15, 15}, {403, 627, 15, 15}, {550, 627, 15, 15},
+        {108, 704, 15, 15}, {231, 704, 15, 15}, {108, 780, 15, 15}, {231, 780, 15, 15}
+    };
+    for (int i = 0, k0 = 0, k1 = 0, k2 = 0; i < 12; ++i) {
+        if (i != 0) p0[k0++] = full[i];
+        if (i != 5) p1[k1++] = full[i];
+        if (i != 10) p2[k2++] = full[i];
+    }
+    se_box_list_t pages[3] = {{p0, 11}, {p1, 11}, {p2, 11}};
+    se_layout_b_t cons_b;
+    SE_ASSERT_EQ_INT(se_layout_detect_front_consensus(pages, 3, 1242, 1755, &cons_b), SE_OK);
+    SE_ASSERT(cons_b.valid_demo);
     return SE_TEST_PASS;
 }
 
