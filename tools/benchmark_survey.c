@@ -56,24 +56,42 @@ static se_status_t run_batch(const char *pdf_path, const batch_spec_t *spec, int
     memset(st_out, 0, sizeof(*st_out));
     st_out->pages = info.page_count;
 
-    se_likert_grid_t *grids = calloc((size_t)(info.page_count > 0 ? info.page_count : 1),
+    int sample_lim = info.page_count < 32 ? info.page_count : 32;
+    se_likert_grid_t *grids = calloc((size_t)(sample_lim > 0 ? sample_lim : 1),
                                      sizeof(se_likert_grid_t));
+    se_box_list_t *fboxes = calloc((size_t)(sample_lim > 0 ? sample_lim : 1),
+                                   sizeof(se_box_list_t));
+    size_t nf = 0;
+    int fw = 0, fh = 0;
     se_likert_grid_t cons;
-    if (!grids) return SE_ERR_NOMEM;
+    se_layout_b_t cons_b;
+    memset(&cons_b, 0, sizeof(cons_b));
+    if (!grids || !fboxes) { free(grids); free(fboxes); return SE_ERR_NOMEM; }
 
-    int sample_lim = info.page_count < 24 ? info.page_count : 24;
     for (int p = 0; p < sample_lim; ++p) {
         se_image_t img = {0};
         se_box_list_t boxes = {0};
         if (se_ingest_render_page(pdf_path, p, dpi, &img) != SE_OK) continue;
-        if (se_layout_detect_checkboxes(&img, &boxes) == SE_OK &&
-            se_layout_classify_page(&boxes, img.width, img.height) == SE_LAYOUT_A_GRID) {
-            se_layout_extract_likert_grid(&boxes, img.width, img.height, &grids[p]);
+        if (se_layout_detect_checkboxes(&img, &boxes) == SE_OK) {
+            se_page_layout_t lay = se_layout_classify_page(&boxes, img.width, img.height);
+            if (lay == SE_LAYOUT_A_GRID) {
+                se_layout_extract_likert_grid(&boxes, img.width, img.height, &grids[p]);
+                se_box_list_free(&boxes);
+            } else if (lay == SE_LAYOUT_B_FRONT && nf < (size_t)sample_lim) {
+                fw = img.width; fh = img.height;
+                fboxes[nf++] = boxes;
+            } else {
+                se_box_list_free(&boxes);
+            }
+        } else {
+            se_box_list_free(&boxes);
         }
-        se_box_list_free(&boxes);
         se_image_free(&img);
     }
     st = se_layout_consensus_grid(grids, (size_t)sample_lim, &cons);
+    if (nf > 0) se_layout_detect_front_consensus(fboxes, nf, fw, fh, &cons_b);
+    for (size_t i = 0; i < nf; ++i) se_box_list_free(&fboxes[i]);
+    free(fboxes);
     free(grids);
     if (st != SE_OK) return st;
 
@@ -100,11 +118,36 @@ static se_status_t run_batch(const char *pdf_path, const batch_spec_t *spec, int
                     else st_out->zero_mark++;
                 }
                 if (pred_fp) {
-                    fprintf(pred_fp, "%d,%d,%d", (*next_id)++, spec->cohort, spec->semester);
-                    for (int r = 0; r < 29; ++r) {
-                        if (vals[r] > 0) fprintf(pred_fp, ",%d", vals[r]);
-                        else fputc(',', pred_fp);
+                    se_front_answers_t fa;
+                    memset(&fa, 0, sizeof(fa));
+                    for (int k = 0; k < 6; ++k) fa.b6[k] = -1;
+                    for (int k = 0; k < 5; ++k) fa.b7[k] = -1;
+                    if (p > 0 && (cons_b.valid_demo || cons_b.valid_tables)) {
+                        se_image_t fimg = {0};
+                        se_box_list_t fbx = {0};
+                        if (se_ingest_render_page(pdf_path, p - 1, dpi, &fimg) == SE_OK) {
+                            se_layout_b_t flb = cons_b;
+                            if (do_snap && se_layout_detect_checkboxes(&fimg, &fbx) == SE_OK) {
+                                se_layout_snap_front_page(&cons_b, &fbx, fimg.width, &flb);
+                            }
+                            se_layout_extract_front_answers(&fimg, &flb, &fa);
+                            se_box_list_free(&fbx);
+                            se_image_free(&fimg);
+                        }
                     }
+                    fprintf(pred_fp, "%d,%d,%d,%s,%s,%s,%s", (*next_id)++,
+                            spec->cohort, spec->semester, fa.b1, fa.b2, fa.b3, fa.b4);
+                    for (int k = 0; k < 7; ++k) fprintf(pred_fp, ",%d", fa.b5[k]);
+                    for (int k = 0; k < 6; ++k)
+                        if (fa.b6[k] > 0) fprintf(pred_fp, ",%d", fa.b6[k]); else fputc(',', pred_fp);
+                    for (int k = 0; k < 5; ++k)
+                        if (fa.b7[k] > 0) fprintf(pred_fp, ",%d", fa.b7[k]); else fputc(',', pred_fp);
+                    for (int i = 0; i < 3; ++i)
+                        if (vals[28 - i] > 0) fprintf(pred_fp, ",%d", vals[28 - i]); else fputc(',', pred_fp);
+                    for (int i = 0; i < 8; ++i)
+                        if (vals[25 - i] > 0) fprintf(pred_fp, ",%d", vals[25 - i]); else fputc(',', pred_fp);
+                    for (int i = 0; i < 18; ++i)
+                        if (vals[17 - i] > 0) fprintf(pred_fp, ",%d", vals[17 - i]); else fputc(',', pred_fp);
                     fputc('\n', pred_fp);
                 }
             }
@@ -151,10 +194,13 @@ int main(int argc, char **argv) {
     if (pred_csv) {
         pred_fp = se_fopen_utf8(pred_csv, "wb");
         if (!pred_fp) return 2;
-        fputs("ID,Cohort,Semester", pred_fp);
-        for (int i = 18; i >= 1; --i) fprintf(pred_fp, ",B10_%d", i);
-        for (int i = 8; i >= 1; --i) fprintf(pred_fp, ",B9_%d", i);
-        for (int i = 3; i >= 1; --i) fprintf(pred_fp, ",B8_%d", i);
+        fputs("ID,Cohort,Semester,B1_1,B2_1,B3_1,B4_1", pred_fp);
+        for (int i = 1; i <= 7; ++i) fprintf(pred_fp, ",B5_%d", i);
+        for (int i = 1; i <= 6; ++i) fprintf(pred_fp, ",B6_%d", i);
+        for (int i = 1; i <= 5; ++i) fprintf(pred_fp, ",B7_%d", i);
+        for (int i = 1; i <= 3; ++i) fprintf(pred_fp, ",B8_%d", i);
+        for (int i = 1; i <= 8; ++i) fprintf(pred_fp, ",B9_%d", i);
+        for (int i = 1; i <= 18; ++i) fprintf(pred_fp, ",B10_%d", i);
         fputc('\n', pred_fp);
     }
     batch_stats_t stats[3];

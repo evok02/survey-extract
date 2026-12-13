@@ -32,7 +32,7 @@ se_status_t se_layout_detect_front_page(const se_box_list_t *boxes, int img_w, i
     for (size_t i = 0; i < boxes->count; ++i) {
         se_rect_t b = boxes->boxes[i];
         if (b.y > img_h * 27 / 100 && b.y < y_split && b.x < img_w * 60 / 100 &&
-            b.w >= img_w / 95 && b.w <= img_w / 55) {
+            b.w >= img_w / 92 && b.w <= img_w / 62 && abs(b.w - b.h) <= 2) {
             demo[nd++] = b;
         } else if (b.y >= y_split && b.x > img_w * 50 / 100 && b.w >= min_tbl && b.h >= min_tbl) {
             tbl[nt++] = b;
@@ -50,10 +50,17 @@ se_status_t se_layout_detect_front_page(const se_box_list_t *boxes, int img_w, i
             while (j < nd && demo[j].y - demo[i].y <= y_tol) j++;
             size_t cnt = j - i;
             qsort(demo + i, cnt, sizeof(se_rect_t), cmp_x_b);
-            if (row == 0 && cnt == 4) { memcpy(out->b1, demo + i, 4 * sizeof(se_rect_t)); row++; }
-            else if (row == 1 && cnt == 4) { memcpy(out->b2, demo + i, 4 * sizeof(se_rect_t)); row++; }
-            else if (row == 2 && cnt == 2) { memcpy(out->b3, demo + i, 2 * sizeof(se_rect_t)); row++; }
-            else if (row == 3 && cnt == 2) { memcpy(out->b4, demo + i, 2 * sizeof(se_rect_t)); row++; }
+            se_rect_t filt[8];
+            int nf = 0, min_gap = img_w / 14;
+            for (size_t k = 0; k < cnt && nf < 8; ++k) {
+                if (nf == 0 || (demo[i + k].x - filt[nf - 1].x) >= min_gap) {
+                    filt[nf++] = demo[i + k];
+                }
+            }
+            if (row == 0 && nf == 4) { memcpy(out->b1, filt, 4 * sizeof(se_rect_t)); row++; }
+            else if (row == 1 && nf == 4) { memcpy(out->b2, filt, 4 * sizeof(se_rect_t)); row++; }
+            else if (row == 2 && nf == 2) { memcpy(out->b3, filt, 2 * sizeof(se_rect_t)); row++; }
+            else if (row == 3 && nf == 2) { memcpy(out->b4, filt, 2 * sizeof(se_rect_t)); row++; }
             i = j;
         }
         out->valid_demo = (row == 4);
@@ -94,18 +101,18 @@ se_status_t se_layout_detect_front_consensus(const se_box_list_t *pages, size_t 
     box_cluster_t *cl = calloc(1024, sizeof(box_cluster_t));
     if (!cl) return SE_ERR_NOMEM;
     size_t nc = 0;
-    int tol = img_w / 100;
-    if (tol < 10) tol = 10;
+    int y_split = img_h * 48 / 100;
 
     for (size_t p = 0; p < n; ++p) {
         for (size_t i = 0; i < pages[p].count; ++i) {
             se_rect_t b = pages[p].boxes[i];
+            int tol = (b.y < y_split) ? 18 : 10;
             size_t match = nc;
             for (size_t c = 0; c < nc; ++c) {
                 int cx = (int)(cl[c].sx / cl[c].count);
                 int cy = (int)(cl[c].sy / cl[c].count);
                 int cw = (int)(cl[c].sw / cl[c].count);
-                if (abs(b.x - cx) <= tol && abs(b.y - cy) <= tol && abs(b.w - cw) <= 6) {
+                if (abs(b.x - cx) <= tol && abs(b.y - cy) <= tol && abs(b.w - cw) <= 4) {
                     match = c;
                     break;
                 }
@@ -119,14 +126,15 @@ se_status_t se_layout_detect_front_consensus(const se_box_list_t *pages, size_t 
         }
     }
 
-    int min_votes = n >= 4 ? (int)(n / 3) : 2;
     se_rect_t *merged = malloc((nc + 1) * sizeof(se_rect_t));
     if (!merged) { free(cl); return SE_ERR_NOMEM; }
     size_t nm = 0;
     for (size_t c = 0; c < nc; ++c) {
-        if (cl[c].count >= min_votes) {
+        int cy = (int)(cl[c].sy / cl[c].count);
+        int req = (cy < y_split) ? 2 : (n >= 6 ? (int)(n / 3) : 2);
+        if (cl[c].count >= req) {
             merged[nm++] = (se_rect_t){
-                (int)(cl[c].sx / cl[c].count), (int)(cl[c].sy / cl[c].count),
+                (int)(cl[c].sx / cl[c].count), cy,
                 (int)(cl[c].sw / cl[c].count), (int)(cl[c].sh / cl[c].count)
             };
         }
