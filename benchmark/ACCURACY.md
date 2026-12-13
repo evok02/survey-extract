@@ -1,17 +1,11 @@
-# Ground-Truth Accuracy (Layout-A, Hungarian Assignment)
+# Ground-Truth Accuracy (Front B1–B7 + Back B8–B10, Hungarian Assignment)
 
-| Batch | Exact-Match | B10 | B9 | B8 |
-|---|---|---|---|---|
-| Coh1Sem1 | **97.0%** (646/666) | 95.9% | 98.4% | 100.0% |
-| Coh1Sem2 | **98.2%** (654/666) | 98.1% | 98.4% | 98.6% |
-| Coh2Sem1 | **98.5%** (1253/1272) | 98.4% | 98.6% | 99.2% |
+| Batch | Front (B1–B7) | B1–4 | B5 | B6 | B7 | Back (B8–B10) | B8 | B9 | B10 |
+|---|---|---|---|---|---|---|---|---|---|
+| Coh1Sem1 | **95.8%** | 84.8% | 100.0% | 98.5% | 95.5% | **97.0%** | 100.0% | 98.4% | 95.9% |
+| Coh1Sem2 | **95.0%** | 83.7% | 100.0% | 94.7% | 100.0% | **98.0%** | 98.6% | 98.4% | 97.8% |
+| Coh2Sem1 | **97.9%** | 98.9% | 99.7% | 96.6% | 95.3% | **98.7%** | 99.2% | 98.9% | 98.5% |
 
-**Overall: 98.04% (2553/2604)**
-
-## Ablation Study (Release `-O2`, 150 DPI, 188 pages)
-
-| Configuration | Coh1Sem1 1-mark / Blanks | Coh2Sem1 1-mark / >1-mark | Overall Exact-Match |
-|---|---|---|---|
-| Consensus grid only (`--no-snap --fixed-bg`) | 82.0% / 0 (1 blank FP) | 74.7% / 17.9% | *(blank FP blocks 1:1 batch pairing)* |
-| Consensus + per-page snap (`--fixed-bg`) | 96.4% / 1 (0 FP) | 96.9% / 2.1% | **97.35%** (2535/2604) |
-| **Full (consensus + snap + adaptive bg)** | **91.6% / 1 (0 FP)** | **92.3% / 1.4%** | **98.04%** (2553/2604) |
+- **Front (B1–B7):** 96.66% (1708/1767)
+- **Back (B8–B10):** 98.08% (2554/2604)
+- **Combined (B1–B10):** **97.51% (4262/4371)**
