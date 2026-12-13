@@ -25,12 +25,14 @@ static const batch_spec_t k_batches[3] = {
 };
 
 static int score_likert_row(const se_image_t *img, uint8_t bg, const se_likert_grid_t *g,
-                            int r, int *marks_out) {
+                            int r, int *marks_out, double *conf_out, bool *strike_out) {
     int nc = g->cols_per_row[r], best_c = -1, marks = 0;
     double best_eff = -1.0, second_eff = 0.0;
+    bool any_strike = false;
     for (int c = 0; c < nc; ++c) {
         se_omr_score_t sc;
         if (se_omr_score_box_adaptive(img, g->cells[r][c], bg, &sc) != SE_OK) continue;
+        if (sc.struck_through) any_strike = true;
         if (sc.marked && !sc.struck_through) marks++;
         double eff = sc.struck_through ? sc.fill_ratio * 0.35 : sc.fill_ratio;
         if (eff > best_eff) {
@@ -42,13 +44,46 @@ static int score_likert_row(const se_image_t *img, uint8_t bg, const se_likert_g
         }
     }
     if (marks_out) *marks_out = marks;
+    if (strike_out) *strike_out = any_strike;
+    if (conf_out) {
+        double margin = best_eff > second_eff ? best_eff - second_eff : 0.0;
+        double c = margin / 0.14;
+        if (c > 1.0) c = 1.0;
+        if (marks != 1) c = c < 0.50 ? c : 0.50;
+        if (any_strike) c *= 0.45;
+        *conf_out = c;
+    }
     bool clear_faint = (marks == 0 && best_eff >= 0.08 && best_eff > second_eff * 2.5);
     return ((marks > 0 || clear_faint) && best_c >= 0) ? (nc - best_c) : -1;
 }
 
+typedef struct {
+    se_answer_record_t *items;
+    size_t count, cap;
+} review_buf_t;
+
+static void review_push(review_buf_t *rb, const se_answer_record_t *rec) {
+    if (!rb) return;
+    if (rb->count >= rb->cap) {
+        size_t ncap = rb->cap ? rb->cap * 2 : 128;
+        se_answer_record_t *tmp = realloc(rb->items, ncap * sizeof(se_answer_record_t));
+        if (!tmp) return;
+        rb->items = tmp;
+        rb->cap = ncap;
+    }
+    rb->items[rb->count++] = *rec;
+}
+
+static void likert_qid(int r, char *out, size_t cap) {
+    if (r < 18) snprintf(out, cap, "B10_%d", 18 - r);
+    else if (r < 26) snprintf(out, cap, "B9_%d", 8 - (r - 18));
+    else snprintf(out, cap, "B8_%d", 3 - (r - 26));
+}
+
 static se_status_t run_batch(const char *pdf_path, const batch_spec_t *spec, int dpi,
-                             bool do_snap, bool do_adaptive,
-                             batch_stats_t *st_out, FILE *pred_fp, int *next_id) {
+                             bool do_snap, bool do_adaptive, const char *review_dir,
+                             review_buf_t *rev_buf, batch_stats_t *st_out,
+                             FILE *pred_fp, int *next_id) {
     se_doc_info_t info;
     double t0 = se_monotonic_ms();
     se_status_t st = se_ingest_probe(pdf_path, &info);
@@ -107,15 +142,57 @@ static se_status_t run_batch(const char *pdf_path, const batch_spec_t *spec, int
                 st_out->blanks++;
             } else {
                 st_out->layout_a++;
+                int rid = (*next_id)++;
+                char resp_id[64];
+                snprintf(resp_id, sizeof(resp_id), "%s_%03d", spec->name, rid);
                 uint8_t bg = do_adaptive ? se_omr_estimate_page_bg(&img) : 245;
                 int vals[29];
                 for (int r = 0; r < 29; ++r) {
                     int m = 0;
-                    vals[r] = score_likert_row(&img, bg, &snapped, r, &m);
+                    double conf = 1.0;
+                    bool strike = false;
+                    vals[r] = score_likert_row(&img, bg, &snapped, r, &m, &conf, &strike);
                     st_out->rows++;
                     if (m == 1) st_out->one_mark++;
                     else if (m > 1) st_out->multi_mark++;
                     else st_out->zero_mark++;
+                    if (review_dir && (m != 1 || strike || conf < 0.85)) {
+                        se_answer_record_t rec;
+                        memset(&rec, 0, sizeof(rec));
+                        snprintf(rec.respondent_id, sizeof(rec.respondent_id), "%s", resp_id);
+                        snprintf(rec.source_file, sizeof(rec.source_file), "%s", pdf_path);
+                        rec.page = p + 1;
+                        likert_qid(r, rec.question_id, sizeof(rec.question_id));
+                        if (vals[r] > 0) snprintf(rec.value, sizeof(rec.value), "%d", vals[r]);
+                        snprintf(rec.raw, sizeof(rec.raw), "marks=%d%s", m, strike ? ";strike" : "");
+                        rec.confidence = conf;
+                        rec.needs_review = true;
+                        snprintf(rec.provenance.method, sizeof(rec.provenance.method), "omr");
+                        int nc = snapped.cols_per_row[r];
+                        se_rect_t b0 = snapped.cells[r][0], b1 = snapped.cells[r][nc - 1];
+                        se_rect_t strip = {b0.x - 8, b0.y - 6, (b1.x + b1.w) - b0.x + 16, b0.h + 12};
+                        rec.provenance.bbox = strip;
+                        se_review_save_crop(&img, strip, review_dir, resp_id, rec.question_id,
+                                            rec.provenance.crop_path, sizeof(rec.provenance.crop_path));
+                        review_push(rev_buf, &rec);
+                    }
+                }
+                if (review_dir) {
+                    se_answer_record_t orec;
+                    memset(&orec, 0, sizeof(orec));
+                    snprintf(orec.respondent_id, sizeof(orec.respondent_id), "%s", resp_id);
+                    snprintf(orec.source_file, sizeof(orec.source_file), "%s", pdf_path);
+                    orec.page = p + 1;
+                    snprintf(orec.question_id, sizeof(orec.question_id), "B11_8T");
+                    orec.type = SE_QTYPE_OPEN_TEXT;
+                    orec.confidence = 0.0;
+                    orec.needs_review = true;
+                    snprintf(orec.provenance.method, sizeof(orec.provenance.method), "crop");
+                    se_layout_crop_b11_open_text(&img, review_dir, resp_id,
+                                                 orec.provenance.crop_path,
+                                                 sizeof(orec.provenance.crop_path));
+                    snprintf(orec.raw, sizeof(orec.raw), "open_text_crop");
+                    review_push(rev_buf, &orec);
                 }
                 if (pred_fp) {
                     se_front_answers_t fa;
@@ -135,7 +212,7 @@ static se_status_t run_batch(const char *pdf_path, const batch_spec_t *spec, int
                             se_image_free(&fimg);
                         }
                     }
-                    fprintf(pred_fp, "%d,%d,%d,%s,%s,%s,%s", (*next_id)++,
+                    fprintf(pred_fp, "%d,%d,%d,%s,%s,%s,%s", rid,
                             spec->cohort, spec->semester, fa.b1, fa.b2, fa.b3, fa.b4);
                     for (int k = 0; k < 7; ++k) fprintf(pred_fp, ",%d", fa.b5[k]);
                     for (int k = 0; k < 6; ++k)
@@ -179,13 +256,14 @@ static void write_report(const char *path, const batch_stats_t stats[3]) {
 int main(int argc, char **argv) {
     const char *examples_dir = "examples";
     const char *out_md = "benchmark/REPORT.md";
-    const char *pred_csv = NULL;
+    const char *pred_csv = NULL, *review_dir = NULL;
     int dpi = 150;
     bool do_snap = true, do_adaptive = true;
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--examples-dir") == 0 && i + 1 < argc) examples_dir = argv[++i];
         else if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) out_md = argv[++i];
         else if (strcmp(argv[i], "--pred-csv") == 0 && i + 1 < argc) pred_csv = argv[++i];
+        else if (strcmp(argv[i], "--review-dir") == 0 && i + 1 < argc) review_dir = argv[++i];
         else if (strcmp(argv[i], "--dpi") == 0 && i + 1 < argc) dpi = atoi(argv[++i]);
         else if (strcmp(argv[i], "--no-snap") == 0) do_snap = false;
         else if (strcmp(argv[i], "--fixed-bg") == 0) do_adaptive = false;
@@ -204,20 +282,36 @@ int main(int argc, char **argv) {
         fputc('\n', pred_fp);
     }
     batch_stats_t stats[3];
+    review_buf_t rev = {0};
     int next_id = 1;
     for (int i = 0; i < 3; ++i) {
         char pdf[512];
         if (se_path_join(pdf, sizeof(pdf), examples_dir, k_batches[i].filename) != SE_OK) return 2;
-        if (!se_path_exists(pdf)) { if (pred_fp) fclose(pred_fp); return 77; }
+        if (!se_path_exists(pdf)) { if (pred_fp) fclose(pred_fp); free(rev.items); return 77; }
         se_status_t st = run_batch(pdf, &k_batches[i], dpi, do_snap, do_adaptive,
-                                   &stats[i], pred_fp, &next_id);
+                                   review_dir, &rev, &stats[i], pred_fp, &next_id);
         if (st != SE_OK) {
             fprintf(stderr, "error: batch %s failed: %s\n", k_batches[i].name, se_status_str(st));
             if (pred_fp) fclose(pred_fp);
+            free(rev.items);
             return 1;
         }
     }
     if (pred_fp) fclose(pred_fp);
+    if (review_dir) {
+        se_form_result_t wrap;
+        memset(&wrap, 0, sizeof(wrap));
+        wrap.answers = rev.items;
+        wrap.answer_count = rev.count;
+        char rp[512];
+        se_mkdir_p(review_dir);
+        if (se_path_join(rp, sizeof(rp), review_dir, "review.json") == SE_OK)
+            se_review_write_sidecar(rp, &wrap, 1);
+        if (se_path_join(rp, sizeof(rp), review_dir, "review.html") == SE_OK)
+            se_review_write_html(rp, &wrap, 1);
+        printf("Wrote %zu review items to %s\n", rev.count, review_dir);
+    }
+    free(rev.items);
     write_report(out_md, stats);
     return 0;
 }
