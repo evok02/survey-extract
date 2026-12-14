@@ -44,7 +44,8 @@ se_status_t se_layout_detect_front_page(const se_box_list_t *boxes, int img_w, i
 
     if (nd >= 12) {
         qsort(demo, nd, sizeof(se_rect_t), cmp_y_b);
-        int row = 0;
+        int row = 0, prev_y = 0;
+        int min_row_dy = img_h / 30;
         for (size_t i = 0; i < nd && row < 4;) {
             size_t j = i + 1;
             while (j < nd && demo[j].y - demo[i].y <= y_tol) j++;
@@ -57,10 +58,15 @@ se_status_t se_layout_detect_front_page(const se_box_list_t *boxes, int img_w, i
                     filt[nf++] = demo[i + k];
                 }
             }
-            if (row == 0 && nf == 4) { memcpy(out->b1, filt, 4 * sizeof(se_rect_t)); row++; }
-            else if (row == 1 && nf == 4) { memcpy(out->b2, filt, 4 * sizeof(se_rect_t)); row++; }
-            else if (row == 2 && nf == 2) { memcpy(out->b3, filt, 2 * sizeof(se_rect_t)); row++; }
-            else if (row == 3 && nf == 2) { memcpy(out->b4, filt, 2 * sizeof(se_rect_t)); row++; }
+            bool aligned = (row == 0) ||
+                           (abs(filt[0].x - out->b1[0].x) <= 10 && (filt[0].y - prev_y) >= min_row_dy);
+            if (aligned && row == 0 && nf == 4) { memcpy(out->b1, filt, 4 * sizeof(se_rect_t)); prev_y = filt[0].y; row++; }
+            else if (aligned && row == 1 && nf == 4) { memcpy(out->b2, filt, 4 * sizeof(se_rect_t)); prev_y = filt[0].y; row++; }
+            else if (aligned && row == 2 && nf == 2 && (filt[1].x - filt[0].x) < img_w / 6) {
+                memcpy(out->b3, filt, 2 * sizeof(se_rect_t)); prev_y = filt[0].y; row++;
+            } else if (aligned && row == 3 && nf == 2 && (filt[1].x - filt[0].x) < img_w / 6) {
+                memcpy(out->b4, filt, 2 * sizeof(se_rect_t)); prev_y = filt[0].y; row++;
+            }
             i = j;
         }
         out->valid_demo = (row == 4);

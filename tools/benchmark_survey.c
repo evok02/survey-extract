@@ -26,15 +26,20 @@ static const batch_spec_t k_batches[3] = {
 
 static int score_likert_row(const se_image_t *img, uint8_t bg, const se_likert_grid_t *g,
                             int r, int *marks_out, double *conf_out, bool *strike_out) {
-    int nc = g->cols_per_row[r], best_c = -1, marks = 0;
+    int nc = g->cols_per_row[r], best_c = -1, raw_marks = 0, clean_marks = 0;
     double best_eff = -1.0, second_eff = 0.0;
     bool any_strike = false;
+    se_omr_score_t scs[5];
     for (int c = 0; c < nc; ++c) {
-        se_omr_score_t sc;
-        if (se_omr_score_box_adaptive(img, g->cells[r][c], bg, &sc) != SE_OK) continue;
-        if (sc.struck_through) any_strike = true;
-        if (sc.marked && !sc.struck_through) marks++;
-        double eff = sc.struck_through ? sc.fill_ratio * 0.35 : sc.fill_ratio;
+        memset(&scs[c], 0, sizeof(scs[c]));
+        if (se_omr_score_box_adaptive(img, g->cells[r][c], bg, &scs[c]) != SE_OK) continue;
+        if (scs[c].marked) raw_marks++;
+        if (scs[c].struck_through) any_strike = true;
+        if (scs[c].marked && !scs[c].struck_through) clean_marks++;
+    }
+    for (int c = 0; c < nc; ++c) {
+        bool downweight = scs[c].struck_through && raw_marks > 1;
+        double eff = downweight ? scs[c].fill_ratio * 0.35 : scs[c].fill_ratio;
         if (eff > best_eff) {
             if (best_eff >= 0.0) second_eff = best_eff;
             best_eff = eff;
@@ -43,18 +48,19 @@ static int score_likert_row(const se_image_t *img, uint8_t bg, const se_likert_g
             second_eff = eff;
         }
     }
-    if (marks_out) *marks_out = marks;
+    int eff_marks = (raw_marks == 1) ? 1 : clean_marks;
+    if (marks_out) *marks_out = eff_marks;
     if (strike_out) *strike_out = any_strike;
     if (conf_out) {
         double margin = best_eff > second_eff ? best_eff - second_eff : 0.0;
         double c = margin / 0.14;
         if (c > 1.0) c = 1.0;
-        if (marks != 1) c = c < 0.50 ? c : 0.50;
+        if (raw_marks != 1) c = c < 0.50 ? c : 0.50;
         if (any_strike) c *= 0.45;
         *conf_out = c;
     }
-    bool clear_faint = (marks == 0 && best_eff >= 0.08 && best_eff > second_eff * 2.5);
-    return ((marks > 0 || clear_faint) && best_c >= 0) ? (nc - best_c) : -1;
+    bool clear_faint = (eff_marks == 0 && best_eff >= 0.08 && best_eff > second_eff * 2.5);
+    return ((eff_marks > 0 || clear_faint) && best_c >= 0) ? (nc - best_c) : -1;
 }
 
 typedef struct {
@@ -80,9 +86,24 @@ static void likert_qid(int r, char *out, size_t cap) {
     else snprintf(out, cap, "B8_%d", 3 - (r - 26));
 }
 
+static void add_ans(se_form_result_t *f, size_t *idx, const char *qid, const char *val,
+                    int page, double conf, bool rev, const char *raw) {
+    se_answer_record_t *a = &f->answers[(*idx)++];
+    snprintf(a->respondent_id, sizeof(a->respondent_id), "%s", f->respondent_id);
+    snprintf(a->source_file, sizeof(a->source_file), "%.259s", f->source_file);
+    snprintf(a->question_id, sizeof(a->question_id), "%s", qid);
+    snprintf(a->value, sizeof(a->value), "%s", val ? val : "");
+    snprintf(a->raw, sizeof(a->raw), "%s", raw ? raw : "omr");
+    snprintf(a->provenance.method, sizeof(a->provenance.method), "omr");
+    a->page = page;
+    a->confidence = conf;
+    a->needs_review = rev;
+}
+
 static se_status_t run_batch(const char *pdf_path, const batch_spec_t *spec, int dpi,
                              bool do_snap, bool do_adaptive, const char *review_dir,
-                             review_buf_t *rev_buf, batch_stats_t *st_out,
+                             review_buf_t *rev_buf, se_form_result_t *forms_out,
+                             size_t *forms_cnt, batch_stats_t *st_out,
                              FILE *pred_fp, int *next_id) {
     se_doc_info_t info;
     double t0 = se_monotonic_ms();
@@ -160,7 +181,7 @@ static se_status_t run_batch(const char *pdf_path, const batch_spec_t *spec, int
                         se_answer_record_t rec;
                         memset(&rec, 0, sizeof(rec));
                         snprintf(rec.respondent_id, sizeof(rec.respondent_id), "%s", resp_id);
-                        snprintf(rec.source_file, sizeof(rec.source_file), "%s", pdf_path);
+                        snprintf(rec.source_file, sizeof(rec.source_file), "%.259s", pdf_path);
                         rec.page = p + 1;
                         likert_qid(r, rec.question_id, sizeof(rec.question_id));
                         if (vals[r] > 0) snprintf(rec.value, sizeof(rec.value), "%d", vals[r]);
@@ -181,7 +202,7 @@ static se_status_t run_batch(const char *pdf_path, const batch_spec_t *spec, int
                     se_answer_record_t orec;
                     memset(&orec, 0, sizeof(orec));
                     snprintf(orec.respondent_id, sizeof(orec.respondent_id), "%s", resp_id);
-                    snprintf(orec.source_file, sizeof(orec.source_file), "%s", pdf_path);
+                    snprintf(orec.source_file, sizeof(orec.source_file), "%.259s", pdf_path);
                     orec.page = p + 1;
                     snprintf(orec.question_id, sizeof(orec.question_id), "B11_8T");
                     orec.type = SE_QTYPE_OPEN_TEXT;
@@ -194,7 +215,7 @@ static se_status_t run_batch(const char *pdf_path, const batch_spec_t *spec, int
                     snprintf(orec.raw, sizeof(orec.raw), "open_text_crop");
                     review_push(rev_buf, &orec);
                 }
-                if (pred_fp) {
+                if (pred_fp || forms_out) {
                     se_front_answers_t fa;
                     memset(&fa, 0, sizeof(fa));
                     for (int k = 0; k < 6; ++k) fa.b6[k] = -1;
@@ -208,24 +229,98 @@ static se_status_t run_batch(const char *pdf_path, const batch_spec_t *spec, int
                                 se_layout_snap_front_page(&cons_b, &fbx, fimg.width, &flb);
                             }
                             se_layout_extract_front_answers(&fimg, &flb, &fa);
+                            if (review_dir && flb.valid_demo) {
+                                const char *dv[4] = {fa.b1, fa.b2, fa.b3, fa.b4};
+                                const char *dq[4] = {"B1_1", "B2_1", "B3_1", "B4_1"};
+                                se_rect_t dr[4] = {
+                                    {flb.b1[0].x - 6, flb.b1[0].y - 6, flb.b1[3].x - flb.b1[0].x + 32, 28},
+                                    {flb.b2[0].x - 6, flb.b2[0].y - 6, flb.b2[3].x - flb.b2[0].x + 32, 28},
+                                    {flb.b3[0].x - 6, flb.b3[0].y - 6, flb.b3[1].x - flb.b3[0].x + 32, 28},
+                                    {flb.b4[0].x - 6, flb.b4[0].y - 6, flb.b4[1].x - flb.b4[0].x + 32, 28}
+                                };
+                                for (int d = 0; d < 4; ++d) {
+                                    if (dv[d][0]) continue;
+                                    se_answer_record_t frec;
+                                    memset(&frec, 0, sizeof(frec));
+                                    snprintf(frec.respondent_id, sizeof(frec.respondent_id), "%s", resp_id);
+                                    snprintf(frec.source_file, sizeof(frec.source_file), "%.259s", pdf_path);
+                                    frec.page = p;
+                                    snprintf(frec.question_id, sizeof(frec.question_id), "%s", dq[d]);
+                                    snprintf(frec.raw, sizeof(frec.raw), "front_blank");
+                                    snprintf(frec.provenance.method, sizeof(frec.provenance.method), "omr");
+                                    frec.confidence = 0.25; frec.needs_review = true;
+                                    se_review_save_crop(&fimg, dr[d], review_dir, resp_id, dq[d],
+                                                        frec.provenance.crop_path, sizeof(frec.provenance.crop_path));
+                                    review_push(rev_buf, &frec);
+                                }
+                            }
                             se_box_list_free(&fbx);
                             se_image_free(&fimg);
                         }
                     }
-                    fprintf(pred_fp, "%d,%d,%d,%s,%s,%s,%s", rid,
-                            spec->cohort, spec->semester, fa.b1, fa.b2, fa.b3, fa.b4);
-                    for (int k = 0; k < 7; ++k) fprintf(pred_fp, ",%d", fa.b5[k]);
-                    for (int k = 0; k < 6; ++k)
-                        if (fa.b6[k] > 0) fprintf(pred_fp, ",%d", fa.b6[k]); else fputc(',', pred_fp);
-                    for (int k = 0; k < 5; ++k)
-                        if (fa.b7[k] > 0) fprintf(pred_fp, ",%d", fa.b7[k]); else fputc(',', pred_fp);
-                    for (int i = 0; i < 3; ++i)
-                        if (vals[28 - i] > 0) fprintf(pred_fp, ",%d", vals[28 - i]); else fputc(',', pred_fp);
-                    for (int i = 0; i < 8; ++i)
-                        if (vals[25 - i] > 0) fprintf(pred_fp, ",%d", vals[25 - i]); else fputc(',', pred_fp);
-                    for (int i = 0; i < 18; ++i)
-                        if (vals[17 - i] > 0) fprintf(pred_fp, ",%d", vals[17 - i]); else fputc(',', pred_fp);
-                    fputc('\n', pred_fp);
+                    if (forms_out && forms_cnt && *forms_cnt < 128) {
+                        se_form_result_t *fr = &forms_out[(*forms_cnt)++];
+                        memset(fr, 0, sizeof(*fr));
+                        snprintf(fr->respondent_id, sizeof(fr->respondent_id), "%s", resp_id);
+                        snprintf(fr->source_file, sizeof(fr->source_file), "%.259s", pdf_path);
+                        fr->doc_kind = SE_DOC_SCANNED_PDF;
+                        fr->answers = calloc(51, sizeof(se_answer_record_t));
+                        fr->ok = (fr->answers != NULL);
+                        if (fr->answers) {
+                            size_t ai = 0; char qn[16], vb[16];
+                            add_ans(fr, &ai, "B1_1", fa.b1, p, fa.b1[0] ? 0.95 : 0.25, !fa.b1[0], "demo");
+                            add_ans(fr, &ai, "B2_1", fa.b2, p, fa.b2[0] ? 0.95 : 0.25, !fa.b2[0], "demo");
+                            add_ans(fr, &ai, "B3_1", fa.b3, p, fa.b3[0] ? 0.95 : 0.25, !fa.b3[0], "demo");
+                            add_ans(fr, &ai, "B4_1", fa.b4, p, fa.b4[0] ? 0.95 : 0.25, !fa.b4[0], "demo");
+                            for (int k = 0; k < 7; ++k) {
+                                snprintf(qn, sizeof(qn), "B5_%d", k + 1);
+                                snprintf(vb, sizeof(vb), "%d", fa.b5[k]);
+                                add_ans(fr, &ai, qn, vb, p, 0.98, false, "omr");
+                            }
+                            for (int k = 0; k < 6; ++k) {
+                                snprintf(qn, sizeof(qn), "B6_%d", k + 1);
+                                if (fa.b6[k] > 0) snprintf(vb, sizeof(vb), "%d", fa.b6[k]); else vb[0] = '\0';
+                                add_ans(fr, &ai, qn, vb, p, fa.b6[k] > 0 ? 0.95 : 0.25, fa.b6[k] <= 0, "omr");
+                            }
+                            for (int k = 0; k < 5; ++k) {
+                                snprintf(qn, sizeof(qn), "B7_%d", k + 1);
+                                if (fa.b7[k] > 0) snprintf(vb, sizeof(vb), "%d", fa.b7[k]); else vb[0] = '\0';
+                                add_ans(fr, &ai, qn, vb, p, 0.95, false, "omr");
+                            }
+                            for (int i = 0; i < 3; ++i) {
+                                snprintf(qn, sizeof(qn), "B8_%d", i + 1);
+                                if (vals[28 - i] > 0) snprintf(vb, sizeof(vb), "%d", vals[28 - i]); else vb[0] = '\0';
+                                add_ans(fr, &ai, qn, vb, p + 1, vals[28 - i] > 0 ? 0.96 : 0.25, vals[28 - i] <= 0, "omr");
+                            }
+                            for (int i = 0; i < 8; ++i) {
+                                snprintf(qn, sizeof(qn), "B9_%d", i + 1);
+                                if (vals[25 - i] > 0) snprintf(vb, sizeof(vb), "%d", vals[25 - i]); else vb[0] = '\0';
+                                add_ans(fr, &ai, qn, vb, p + 1, vals[25 - i] > 0 ? 0.96 : 0.25, vals[25 - i] <= 0, "omr");
+                            }
+                            for (int i = 0; i < 18; ++i) {
+                                snprintf(qn, sizeof(qn), "B10_%d", i + 1);
+                                if (vals[17 - i] > 0) snprintf(vb, sizeof(vb), "%d", vals[17 - i]); else vb[0] = '\0';
+                                add_ans(fr, &ai, qn, vb, p + 1, vals[17 - i] > 0 ? 0.96 : 0.25, vals[17 - i] <= 0, "omr");
+                            }
+                            fr->answer_count = ai;
+                        }
+                    }
+                    if (pred_fp) {
+                        fprintf(pred_fp, "%d,%d,%d,%s,%s,%s,%s", rid,
+                                spec->cohort, spec->semester, fa.b1, fa.b2, fa.b3, fa.b4);
+                        for (int k = 0; k < 7; ++k) fprintf(pred_fp, ",%d", fa.b5[k]);
+                        for (int k = 0; k < 6; ++k)
+                            if (fa.b6[k] > 0) fprintf(pred_fp, ",%d", fa.b6[k]); else fputc(',', pred_fp);
+                        for (int k = 0; k < 5; ++k)
+                            if (fa.b7[k] > 0) fprintf(pred_fp, ",%d", fa.b7[k]); else fputc(',', pred_fp);
+                        for (int i = 0; i < 3; ++i)
+                            if (vals[28 - i] > 0) fprintf(pred_fp, ",%d", vals[28 - i]); else fputc(',', pred_fp);
+                        for (int i = 0; i < 8; ++i)
+                            if (vals[25 - i] > 0) fprintf(pred_fp, ",%d", vals[25 - i]); else fputc(',', pred_fp);
+                        for (int i = 0; i < 18; ++i)
+                            if (vals[17 - i] > 0) fprintf(pred_fp, ",%d", vals[17 - i]); else fputc(',', pred_fp);
+                        fputc('\n', pred_fp);
+                    }
                 }
             }
         }
@@ -256,13 +351,15 @@ static void write_report(const char *path, const batch_stats_t stats[3]) {
 int main(int argc, char **argv) {
     const char *examples_dir = "examples";
     const char *out_md = "benchmark/REPORT.md";
-    const char *pred_csv = NULL, *review_dir = NULL;
+    const char *pred_csv = NULL, *out_json = NULL, *out_xlsx = NULL, *review_dir = NULL;
     int dpi = 150;
     bool do_snap = true, do_adaptive = true;
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--examples-dir") == 0 && i + 1 < argc) examples_dir = argv[++i];
         else if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) out_md = argv[++i];
         else if (strcmp(argv[i], "--pred-csv") == 0 && i + 1 < argc) pred_csv = argv[++i];
+        else if (strcmp(argv[i], "--out-json") == 0 && i + 1 < argc) out_json = argv[++i];
+        else if (strcmp(argv[i], "--out-xlsx") == 0 && i + 1 < argc) out_xlsx = argv[++i];
         else if (strcmp(argv[i], "--review-dir") == 0 && i + 1 < argc) review_dir = argv[++i];
         else if (strcmp(argv[i], "--dpi") == 0 && i + 1 < argc) dpi = atoi(argv[++i]);
         else if (strcmp(argv[i], "--no-snap") == 0) do_snap = false;
@@ -283,21 +380,29 @@ int main(int argc, char **argv) {
     }
     batch_stats_t stats[3];
     review_buf_t rev = {0};
+    se_form_result_t *forms = (out_json || out_xlsx) ? calloc(128, sizeof(se_form_result_t)) : NULL;
+    size_t forms_cnt = 0;
     int next_id = 1;
     for (int i = 0; i < 3; ++i) {
         char pdf[512];
         if (se_path_join(pdf, sizeof(pdf), examples_dir, k_batches[i].filename) != SE_OK) return 2;
-        if (!se_path_exists(pdf)) { if (pred_fp) fclose(pred_fp); free(rev.items); return 77; }
+        if (!se_path_exists(pdf)) { if (pred_fp) fclose(pred_fp); free(rev.items); free(forms); return 77; }
         se_status_t st = run_batch(pdf, &k_batches[i], dpi, do_snap, do_adaptive,
-                                   review_dir, &rev, &stats[i], pred_fp, &next_id);
+                                   review_dir, &rev, forms, &forms_cnt, &stats[i], pred_fp, &next_id);
         if (st != SE_OK) {
             fprintf(stderr, "error: batch %s failed: %s\n", k_batches[i].name, se_status_str(st));
             if (pred_fp) fclose(pred_fp);
+            for (size_t j = 0; j < forms_cnt; ++j) se_form_result_free(&forms[j]);
+            free(forms);
             free(rev.items);
             return 1;
         }
     }
     if (pred_fp) fclose(pred_fp);
+    if (out_json && forms) se_export_json(out_json, forms, forms_cnt);
+    if (out_xlsx && forms) se_export_xlsx(out_xlsx, forms, forms_cnt);
+    for (size_t j = 0; j < forms_cnt; ++j) se_form_result_free(&forms[j]);
+    free(forms);
     if (review_dir) {
         se_form_result_t wrap;
         memset(&wrap, 0, sizeof(wrap));
