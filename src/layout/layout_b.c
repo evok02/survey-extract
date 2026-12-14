@@ -148,45 +148,84 @@ se_status_t se_layout_detect_front_consensus(const se_box_list_t *pages, size_t 
 
 static int cmp_int_b(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
 
-static void shift_box_arr(se_rect_t *arr, int n, int dx, int dy) {
-    for (int i = 0; i < n; ++i) { arr[i].x += dx; arr[i].y += dy; }
+static bool find_group_shift(const se_rect_t *arr, int n, const se_box_list_t *pb,
+                             int search, int *dx_out, int *dy_out) {
+    int dxs[64], dys[64];
+    size_t nd = 0;
+    for (int k = 0; k < n; ++k) {
+        se_rect_t b = arr[k];
+        int best_d2 = search * search + 1, bdx = 0, bdy = 0;
+        for (size_t i = 0; i < pb->count; ++i) {
+            int ox = pb->boxes[i].x - b.x, oy = pb->boxes[i].y - b.y;
+            if (ox < -search || ox > search || oy < -search || oy > search) continue;
+            if (pb->boxes[i].w < b.w * 70 / 100 || pb->boxes[i].w > b.w * 135 / 100) continue;
+            int d2 = ox * ox + oy * oy;
+            if (d2 < best_d2) { best_d2 = d2; bdx = ox; bdy = oy; }
+        }
+        if (best_d2 <= search * search && nd < 64) { dxs[nd] = bdx; dys[nd] = bdy; nd++; }
+    }
+    if (nd < 3) return false;
+    qsort(dxs, nd, sizeof(int), cmp_int_b);
+    qsort(dys, nd, sizeof(int), cmp_int_b);
+    *dx_out = dxs[nd / 2];
+    *dy_out = dys[nd / 2];
+    return true;
+}
+
+static void shift_and_snap(se_rect_t *arr, int n, const se_box_list_t *pb,
+                           int dx, int dy, int snap_tol) {
+    for (int k = 0; k < n; ++k) {
+        se_rect_t b = arr[k];
+        b.x += dx;
+        b.y += dy;
+        se_rect_t chosen = b;
+        int best_d2 = snap_tol * snap_tol + 1;
+        for (size_t i = 0; i < pb->count; ++i) {
+            int ox = pb->boxes[i].x - b.x, oy = pb->boxes[i].y - b.y;
+            int d2 = ox * ox + oy * oy;
+            if (d2 < best_d2 && pb->boxes[i].w >= b.w * 75 / 100 &&
+                pb->boxes[i].w <= b.w * 130 / 100) {
+                best_d2 = d2;
+                chosen = pb->boxes[i];
+            }
+        }
+        arr[k] = chosen;
+    }
 }
 
 se_status_t se_layout_snap_front_page(const se_layout_b_t *base, const se_box_list_t *page_boxes,
                                       int img_w, se_layout_b_t *snapped) {
     if (!base || !snapped) return SE_ERR_INVALID_ARG;
     *snapped = *base;
-    if (!page_boxes || page_boxes->count == 0 || !base->valid_tables) return SE_OK;
+    if (!page_boxes || page_boxes->count == 0) return SE_OK;
 
-    int dxs[64], dys[64];
-    size_t nd = 0;
     int search = img_w > 0 ? img_w / 35 : 32;
-    for (int r = 0; r < 6; ++r) {
-        for (int c = 0; c < 5; ++c) {
-            se_rect_t b = base->b6[r][c];
-            int best_d2 = search * search + 1, bdx = 0, bdy = 0;
-            for (size_t i = 0; i < page_boxes->count; ++i) {
-                int ox = page_boxes->boxes[i].x - b.x;
-                int oy = page_boxes->boxes[i].y - b.y;
-                if (ox < -search || ox > search || oy < -search || oy > search) continue;
-                int d2 = ox * ox + oy * oy;
-                if (d2 < best_d2) { best_d2 = d2; bdx = ox; bdy = oy; }
-            }
-            if (best_d2 <= search * search && nd < 64) { dxs[nd] = bdx; dys[nd] = bdy; nd++; }
-        }
+    int snap_tol = img_w > 0 ? img_w / 200 : 6;
+    if (snap_tol < 6) snap_tol = 6;
+
+    int tdx = 0, tdy = 0;
+    if (base->valid_tables) {
+        se_rect_t b6_flat[30];
+        for (int r = 0; r < 6; ++r) memcpy(b6_flat + r * 5, base->b6[r], 5 * sizeof(se_rect_t));
+        find_group_shift(b6_flat, 30, page_boxes, search, &tdx, &tdy);
+        shift_and_snap(snapped->b5, 7, page_boxes, tdx, tdy, snap_tol);
+        for (int r = 0; r < 6; ++r) shift_and_snap(snapped->b6[r], 5, page_boxes, tdx, tdy, snap_tol);
+        for (int r = 0; r < 3; ++r) shift_and_snap(snapped->b7[r], 5, page_boxes, tdx, tdy, snap_tol);
+        shift_and_snap(snapped->b7_na, 2, page_boxes, tdx, tdy, snap_tol);
     }
-    if (nd == 0) return SE_OK;
-    qsort(dxs, nd, sizeof(int), cmp_int_b);
-    qsort(dys, nd, sizeof(int), cmp_int_b);
-    int dx = dxs[nd / 2], dy = dys[nd / 2];
-    shift_box_arr(snapped->b1, 4, dx, dy);
-    shift_box_arr(snapped->b2, 4, dx, dy);
-    shift_box_arr(snapped->b3, 2, dx, dy);
-    shift_box_arr(snapped->b4, 2, dx, dy);
-    shift_box_arr(snapped->b5, 7, dx, dy);
-    for (int r = 0; r < 6; ++r) shift_box_arr(snapped->b6[r], 5, dx, dy);
-    for (int r = 0; r < 3; ++r) shift_box_arr(snapped->b7[r], 5, dx, dy);
-    shift_box_arr(snapped->b7_na, 2, dx, dy);
+    if (base->valid_demo) {
+        se_rect_t demo_flat[12];
+        memcpy(demo_flat, base->b1, 4 * sizeof(se_rect_t));
+        memcpy(demo_flat + 4, base->b2, 4 * sizeof(se_rect_t));
+        memcpy(demo_flat + 8, base->b3, 2 * sizeof(se_rect_t));
+        memcpy(demo_flat + 10, base->b4, 2 * sizeof(se_rect_t));
+        int ddx = tdx, ddy = tdy;
+        find_group_shift(demo_flat, 12, page_boxes, search, &ddx, &ddy);
+        shift_and_snap(snapped->b1, 4, page_boxes, ddx, ddy, snap_tol);
+        shift_and_snap(snapped->b2, 4, page_boxes, ddx, ddy, snap_tol);
+        shift_and_snap(snapped->b3, 2, page_boxes, ddx, ddy, snap_tol);
+        shift_and_snap(snapped->b4, 2, page_boxes, ddx, ddy, snap_tol);
+    }
     return SE_OK;
 }
 

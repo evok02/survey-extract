@@ -28,7 +28,10 @@ se_status_t se_interpret_single_choice(const se_image_t *img, const se_question_
         if (st != SE_OK) { free(scores); return st; }
         if (scores[i].marked) marked_cnt++;
         if (scores[i].struck_through) any_struck = true;
-        double eff = scores[i].struck_through ? scores[i].fill_ratio * 0.4 : scores[i].fill_ratio;
+    }
+    for (size_t i = 0; i < q->option_count; ++i) {
+        bool downweight = scores[i].struck_through && marked_cnt > 1;
+        double eff = downweight ? scores[i].fill_ratio * 0.4 : scores[i].fill_ratio;
         if (eff > best_fill) {
             if (best_fill >= 0.0) second_fill = best_fill;
             best_fill = eff;
