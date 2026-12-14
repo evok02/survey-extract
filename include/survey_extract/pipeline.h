@@ -100,5 +100,6 @@ se_status_t se_review_save_crop(const se_image_t *img, se_rect_t roi, const char
                                 char *rel_path_out, size_t cap);
 se_status_t se_review_write_sidecar(const char *path, const se_form_result_t *forms, size_t n);
 se_status_t se_review_write_html(const char *path, const se_form_result_t *forms, size_t n);
+se_status_t se_review_write_md(const char *path, const se_form_result_t *forms, size_t n);
 
 #endif

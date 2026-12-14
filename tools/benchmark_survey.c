@@ -414,6 +414,8 @@ int main(int argc, char **argv) {
             se_review_write_sidecar(rp, &wrap, 1);
         if (se_path_join(rp, sizeof(rp), review_dir, "review.html") == SE_OK)
             se_review_write_html(rp, &wrap, 1);
+        if (se_path_join(rp, sizeof(rp), review_dir, "review.md") == SE_OK)
+            se_review_write_md(rp, &wrap, 1);
         printf("Wrote %zu review items to %s\n", rev.count, review_dir);
     }
     free(rev.items);

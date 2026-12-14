@@ -220,6 +220,9 @@ static se_exit_code_t run_pipeline(const se_cli_args_t *args) {
             if (se_path_join(out_file, sizeof(out_file), rdir, "review.html") == SE_OK) {
                 se_review_write_html(out_file, forms, ok);
             }
+            if (se_path_join(out_file, sizeof(out_file), rdir, "review.md") == SE_OK) {
+                se_review_write_md(out_file, forms, ok);
+            }
         }
     }
     for (size_t i = 0; i < ok; ++i) se_form_result_free(&forms[i]);

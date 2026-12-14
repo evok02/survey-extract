@@ -98,3 +98,34 @@ se_status_t se_review_write_html(const char *path, const se_form_result_t *forms
     fclose(fp);
     return SE_OK;
 }
+
+se_status_t se_review_write_md(const char *path, const se_form_result_t *forms, size_t n) {
+    if (!path || (!forms && n > 0)) return SE_ERR_INVALID_ARG;
+    FILE *fp = se_fopen_utf8(path, "wb");
+    if (!fp) return SE_ERR_IO;
+    size_t flagged = 0;
+    for (size_t i = 0; i < n; ++i)
+        for (size_t j = 0; j < forms[i].answer_count; ++j)
+            if (forms[i].answers[j].needs_review) flagged++;
+
+    fprintf(fp, "# Human Review Queue\n\nFlagged items: **%zu**\n\n"
+                "| Respondent | Page | Question | Value | Confidence | Raw | Crop |\n"
+                "|---|---|---|---|---|---|---|\n", flagged);
+    for (size_t i = 0; i < n; ++i) {
+        for (size_t j = 0; j < forms[i].answer_count; ++j) {
+            const se_answer_record_t *a = &forms[i].answers[j];
+            if (!a->needs_review) continue;
+            fprintf(fp, "| `%s` | %d | `%s` | %s | %.2f | `%s` | ",
+                    a->respondent_id, a->page, a->question_id,
+                    a->value[0] ? a->value : "*(blank)*", a->confidence, a->raw);
+            if (a->provenance.crop_path[0]) {
+                fprintf(fp, "![%s](%s)", a->question_id, a->provenance.crop_path);
+            } else {
+                fputs("—", fp);
+            }
+            fputs(" |\n", fp);
+        }
+    }
+    fclose(fp);
+    return SE_OK;
+}

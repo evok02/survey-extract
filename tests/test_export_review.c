@@ -77,6 +77,8 @@ static int test_open_text_crop_and_html_thumb(void) {
     form.answer_count = 1;
     SE_ASSERT_EQ_INT(se_review_write_sidecar("tmp_rev_dir/review.json", &form, 1), SE_OK);
     SE_ASSERT_EQ_INT(se_review_write_html("tmp_rev_dir/review.html", &form, 1), SE_OK);
+    SE_ASSERT_EQ_INT(se_review_write_md("tmp_rev_dir/review.md", &form, 1), SE_OK);
+    SE_ASSERT(se_path_exists("tmp_rev_dir/review.md"));
     return SE_TEST_PASS;
 }
 
