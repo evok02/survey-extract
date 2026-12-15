@@ -1,8 +1,70 @@
+#include "survey_extract/layout.h"
 #include "survey_extract/pipeline.h"
 #include "survey_extract/platform.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+static int cmp_int_scan(const void *a, const void *b) {
+    return *(const int *)a - *(const int *)b;
+}
+
+static void estimate_template_shift(const se_page_template_t *pg, int iw, int ih,
+                                    const se_box_list_t *pb, int *dx_out, int *dy_out) {
+    *dx_out = 0;
+    *dy_out = 0;
+    if (!pg || !pb || pb->count == 0) return;
+    int search = iw / 32;
+    if (search < 24) search = 24;
+    int dxs[256], dys[256];
+    size_t nd = 0;
+    for (size_t qi = 0; qi < pg->question_count && nd < 256; ++qi) {
+        const se_question_def_t *q = &pg->questions[qi];
+        for (size_t oi = 0; oi < q->option_count && nd < 256; ++oi) {
+            se_rect_t b = q->options[oi].region;
+            if (pg->width > 0 && pg->height > 0 && (pg->width != iw || pg->height != ih)) {
+                b = (se_rect_t){
+                    (int)((long long)b.x * iw / pg->width), (int)((long long)b.y * ih / pg->height),
+                    (int)((long long)b.w * iw / pg->width), (int)((long long)b.h * ih / pg->height)
+                };
+            }
+            int best_d2 = search * search + 1, bdx = 0, bdy = 0;
+            for (size_t i = 0; i < pb->count; ++i) {
+                int ox = pb->boxes[i].x - b.x, oy = pb->boxes[i].y - b.y;
+                if (ox < -search || ox > search || oy < -search || oy > search) continue;
+                if (pb->boxes[i].w < b.w * 70 / 100 || pb->boxes[i].w > b.w * 135 / 100) continue;
+                int d2 = ox * ox + oy * oy;
+                if (d2 < best_d2) { best_d2 = d2; bdx = ox; bdy = oy; }
+            }
+            if (best_d2 <= search * search) { dxs[nd] = bdx; dys[nd] = bdy; nd++; }
+        }
+    }
+    if (nd >= 2) {
+        qsort(dxs, nd, sizeof(int), cmp_int_scan);
+        qsort(dys, nd, sizeof(int), cmp_int_scan);
+        *dx_out = dxs[nd / 2];
+        *dy_out = dys[nd / 2];
+    }
+}
+
+static se_rect_t snap_template_box(se_rect_t b, const se_box_list_t *pb,
+                                   int dx, int dy, int snap_tol) {
+    b.x += dx;
+    b.y += dy;
+    if (!pb || pb->count == 0) return b;
+    se_rect_t chosen = b;
+    int best_d2 = snap_tol * snap_tol + 1;
+    for (size_t i = 0; i < pb->count; ++i) {
+        int ox = pb->boxes[i].x - b.x, oy = pb->boxes[i].y - b.y;
+        int d2 = ox * ox + oy * oy;
+        if (d2 < best_d2 && pb->boxes[i].w >= b.w * 75 / 100 &&
+            pb->boxes[i].w <= b.w * 130 / 100) {
+            best_d2 = d2;
+            chosen = pb->boxes[i];
+        }
+    }
+    return chosen;
+}
 
 static void base_id(const char *path, char *out, size_t cap) {
     const char *b = path ? path : "form";
@@ -59,6 +121,13 @@ se_status_t se_extract_scanned_form(const char *path, se_doc_kind_t kind,
             double ang = 0.0;
             if (se_preprocess_deskew(cur, &proc, &ang) == SE_OK) cur = &proc;
         }
+        se_box_list_t page_boxes = {0};
+        int reg_dx = 0, reg_dy = 0;
+        int snap_tol = cur->width / 100;
+        if (snap_tol < 12) snap_tol = 12;
+        if (cfg->use_register && se_layout_detect_checkboxes(cur, &page_boxes) == SE_OK) {
+            estimate_template_shift(pg, cur->width, cur->height, &page_boxes, &reg_dx, &reg_dy);
+        }
 
         for (size_t qi = 0; qi < pg->question_count; ++qi) {
             se_question_def_t q = pg->questions[qi];
@@ -66,17 +135,21 @@ se_status_t se_extract_scanned_form(const char *path, se_doc_kind_t kind,
             if (q.option_count > 0) {
                 sopts = malloc(q.option_count * sizeof(se_option_def_t));
                 if (!sopts) {
+                    se_box_list_free(&page_boxes);
                     se_image_free(&raw); se_image_free(&rot); se_image_free(&lit);
                     se_image_free(&proc); se_form_result_free(out); return SE_ERR_NOMEM;
                 }
                 for (size_t oi = 0; oi < q.option_count; ++oi) {
                     sopts[oi] = q.options[oi];
-                    sopts[oi].region = scale_box(q.options[oi].region, pg->width, pg->height,
-                                                 cur->width, cur->height);
+                    se_rect_t sb = scale_box(q.options[oi].region, pg->width, pg->height,
+                                             cur->width, cur->height);
+                    sopts[oi].region = cfg->use_register
+                        ? snap_template_box(sb, &page_boxes, reg_dx, reg_dy, snap_tol) : sb;
                 }
                 q.options = sopts;
             }
             q.open_region = scale_box(q.open_region, pg->width, pg->height, cur->width, cur->height);
+            if (cfg->use_register) { q.open_region.x += reg_dx; q.open_region.y += reg_dy; }
 
             se_answer_record_t *rec = &out->answers[ai++];
             if (q.type == SE_QTYPE_SINGLE_CHOICE) {
@@ -88,6 +161,7 @@ se_status_t se_extract_scanned_form(const char *path, se_doc_kind_t kind,
             }
             free(sopts);
             if (st != SE_OK) {
+                se_box_list_free(&page_boxes);
                 se_image_free(&raw); se_image_free(&rot); se_image_free(&lit);
                 se_image_free(&proc); se_form_result_free(out); return st;
             }
@@ -105,6 +179,7 @@ se_status_t se_extract_scanned_form(const char *path, se_doc_kind_t kind,
                                     sizeof(rec->provenance.crop_path));
             }
         }
+        se_box_list_free(&page_boxes);
         se_image_free(&raw);
         se_image_free(&rot);
         se_image_free(&lit);

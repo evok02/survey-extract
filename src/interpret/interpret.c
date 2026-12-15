@@ -23,8 +23,9 @@ se_status_t se_interpret_single_choice(const se_image_t *img, const se_question_
     double best_fill = -1.0, second_fill = 0.0;
     int marked_cnt = 0;
     bool any_struck = false;
+    uint8_t bg = se_omr_estimate_page_bg(img);
     for (size_t i = 0; i < q->option_count; ++i) {
-        se_status_t st = se_omr_score_box(img, q->options[i].region, &scores[i]);
+        se_status_t st = se_omr_score_box_adaptive(img, q->options[i].region, bg, &scores[i]);
         if (st != SE_OK) { free(scores); return st; }
         if (scores[i].marked) marked_cnt++;
         if (scores[i].struck_through) any_struck = true;
@@ -76,9 +77,10 @@ se_status_t se_interpret_multi_choice(const se_image_t *img, const se_question_d
     int hits = 0;
     bool any_struck = false;
     double min_conf = 1.0;
+    uint8_t bg = se_omr_estimate_page_bg(img);
     for (size_t i = 0; i < q->option_count; ++i) {
         se_omr_score_t sc;
-        se_status_t st = se_omr_score_box(img, q->options[i].region, &sc);
+        se_status_t st = se_omr_score_box_adaptive(img, q->options[i].region, bg, &sc);
         if (st != SE_OK) return st;
         if (sc.struck_through) { any_struck = true; min_conf *= 0.4; continue; }
         double dist = fabs(sc.fill_ratio - 0.14);
