@@ -10,33 +10,38 @@ typedef struct {
 
 int main(int argc, char **argv) {
     const char *bin_dir = "build/tools";
-    const char *examples_dir = "examples";
-    const char *out_md = "benchmark/ABLATIONS.md";
+    const char *tpl = NULL, *answers = NULL, *input_glob = NULL, *out_md = "ABLATIONS.md";
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--bin-dir") == 0 && i + 1 < argc) bin_dir = argv[++i];
-        else if (strcmp(argv[i], "--examples-dir") == 0 && i + 1 < argc) examples_dir = argv[++i];
+        else if (strcmp(argv[i], "--template") == 0 && i + 1 < argc) tpl = argv[++i];
+        else if (strcmp(argv[i], "--answers") == 0 && i + 1 < argc) answers = argv[++i];
+        else if (strcmp(argv[i], "--inputs") == 0 && i + 1 < argc) input_glob = argv[++i];
         else if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) out_md = argv[++i];
     }
+    if (!tpl || !answers || !input_glob) {
+        fprintf(stderr, "Usage: se-ablations --template <YAML> --answers <GT.csv> "
+                        "--inputs <GLOB> [--out <MD>]\n");
+        return 2;
+    }
     static const ablation_cfg_t cfgs[3] = {
-        {"Consensus grid (no snap, fixed bg)", "--no-snap --fixed-bg"},
-        {"Consensus + per-page snap (fixed bg)", "--fixed-bg"},
-        {"Full (consensus + snap + adaptive bg)", ""}
+        {"Baseline (no deskew, no box snapping)", "--no-deskew --no-register"},
+        {"Box snapping only (no deskew)", "--no-deskew"},
+        {"Full general pipeline (deskew + box snapping)", ""}
     };
     FILE *fp = se_fopen_utf8(out_md, "wb");
     if (!fp) return 2;
-    fprintf(fp, "# SurveyExtract Thesis Ablation Results\n\n"
-                "| Configuration | Status | Output Accuracy File |\n|---|---|---|\n");
+    fprintf(fp, "# SurveyExtract Ablation Results\n\n"
+                "| Configuration | Status | Accuracy Report |\n|---|---|---|\n");
     for (int i = 0; i < 3; ++i) {
-        char cmd[1024], pred[256], acc[256];
-        snprintf(pred, sizeof(pred), "build/ablation_%d_pred.csv", i);
-        snprintf(acc, sizeof(acc), "build/ablation_%d_acc.md", i);
+        char cmd[1024], pred[128], acc[128];
+        snprintf(pred, sizeof(pred), "ablation_%d_pred.csv", i);
+        snprintf(acc, sizeof(acc), "ablation_%d_acc.md", i);
         snprintf(cmd, sizeof(cmd),
-                 "\"%s/se-benchmark\" --examples-dir \"%s\" --out \"build/ablation_%d_rep.md\" "
-                 "--pred-csv \"%s\" %s && \"%s/se-eval-answers\" "
-                 "--answers \"%s/Answers(Tabelle1).csv\" --predictions \"%s\" --out \"%s\" "
-                 "--min-accuracy 0.50",
-                 bin_dir, examples_dir, i, pred, cfgs[i].flags,
-                 bin_dir, examples_dir, pred, acc);
+                 "\"%s/se-benchmark\" --template \"%s\" --out \"ablation_%d_rep.md\" "
+                 "--pred-csv \"%s\" %s %s && \"%s/se-eval-answers\" "
+                 "--answers \"%s\" --predictions \"%s\" --out \"%s\" --min-accuracy 0.50",
+                 bin_dir, tpl, i, pred, cfgs[i].flags, input_glob,
+                 bin_dir, answers, pred, acc);
         int rc = system(cmd);
         fprintf(fp, "| %s | %s | `%s` |\n", cfgs[i].label, rc == 0 ? "ok" : "failed", acc);
     }
