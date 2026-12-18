@@ -307,33 +307,13 @@ se_exit_code_t se_cli_execute(const se_cli_args_t *args) {
     if (args->cmd == SE_CMD_RUN) return run_pipeline(args);
     if (args->cmd == SE_CMD_VALIDATE) return run_validate(args);
     if (args->cmd == SE_CMD_TEMPLATE_DETECT) {
-        se_doc_info_t info;
-        if (se_ingest_probe(args->inputs[0], &info) != SE_OK || info.page_count <= 0)
-            return SE_EXIT_ALL_FAILED;
-        int lim = info.page_count < 16 ? info.page_count : 16;
-        se_likert_grid_t *gs = calloc((size_t)lim, sizeof(se_likert_grid_t)), cons;
-        if (!gs) return SE_EXIT_FATAL;
-        for (int p = 0; p < lim; ++p) {
-            se_image_t img = {0}; se_box_list_t bx = {0};
-            if (se_ingest_render_page(args->inputs[0], p, 150, &img) == SE_OK &&
-                se_layout_detect_checkboxes(&img, &bx) == SE_OK &&
-                se_layout_classify_page(&bx, img.width, img.height) == SE_LAYOUT_A_GRID) {
-                se_layout_extract_likert_grid(&bx, img.width, img.height, &gs[p]);
-            }
-            se_box_list_free(&bx); se_image_free(&img);
-        }
-        se_status_t st = se_layout_consensus_grid(gs, (size_t)lim, &cons);
-        free(gs);
-        if (st == SE_OK) {
-            st = se_layout_write_grid_yaml(args->cfg.out_path, &cons);
-        } else {
-            se_image_t img = {0}; se_box_list_t bx = {0};
-            if (se_ingest_render_page(args->inputs[0], 0, 150, &img) == SE_OK &&
-                se_layout_detect_checkboxes(&img, &bx) == SE_OK) {
-                st = se_layout_write_generic_yaml(args->cfg.out_path, &bx, img.width, img.height);
-            }
-            se_box_list_free(&bx); se_image_free(&img);
-        }
+        se_image_t img = {0};
+        se_box_list_t bx = {0};
+        se_status_t st = se_ingest_render_page(args->inputs[0], 0, args->cfg.dpi, &img);
+        if (st == SE_OK) st = se_layout_detect_checkboxes(&img, &bx);
+        if (st == SE_OK) st = se_layout_write_generic_yaml(args->cfg.out_path, &bx, img.width, img.height);
+        se_box_list_free(&bx);
+        se_image_free(&img);
         return st == SE_OK ? SE_EXIT_OK : SE_EXIT_ALL_FAILED;
     }
     return SE_EXIT_FATAL;
