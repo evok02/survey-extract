@@ -107,21 +107,22 @@ Command-line flags always override config file values.
 
 ---
 
-## Multi-Page Duplex Survey Benchmark & Review Tool
+## Generic Benchmark & Accuracy Evaluation Tools
 
-For duplex front+back surveys (`B1–B7` front, flipped `B8–B10` + `B11_8T` back):
+Evaluate any survey template and batch against a ground-truth CSV:
 ```powershell
 .\build\tools\se-benchmark.exe `
-  --examples-dir .\examples `
+  --template .\templates\my_survey.yml `
   --out .\results\REPORT.md `
-  --pred-csv .\results\pred_all.csv `
-  --out-json .\results\pred_all.json `
-  --out-xlsx .\results\pred_all.xlsx `
-  --review-dir .\results\review
+  --pred-csv .\results\pred.csv `
+  --out-json .\results\pred.json `
+  --out-xlsx .\results\pred.xlsx `
+  --review-dir .\results\review `
+  --jobs 4 .\incoming\*.pdf
 
 .\build\tools\se-eval-answers.exe `
-  --answers ".\examples\Answers(Tabelle1).csv" `
-  --predictions .\results\pred_all.csv `
+  --answers .\ground_truth.csv `
+  --predictions .\results\pred.csv `
   --out .\results\ACCURACY.md
 ```
 

@@ -1,25 +1,31 @@
 # SurveyExtract Benchmarks
 
-Pure-C evaluation binaries for real scanned Likert survey batches (`examples/`):
+Pure-C evaluation binaries for benchmarking any survey template and dataset:
 
-- `se-benchmark`: computes per-batch scan consistency metrics (`1 mark`, `>1 mark`,
-  `0 marks`, `blank-page FP`, CPU latency) and emits `benchmark/REPORT.md`.
-- `se-eval-answers`: matches extracted layout-A rows against `examples/Answers(Tabelle1).csv`
-  via Hungarian bipartite assignment (handling reverse-scanned runs such as `Coh1Sem1`),
-  writes `benchmark/ACCURACY.md`, and enforces `--min-accuracy` regression gates.
+- `se-benchmark`: runs any `--template <YAML>` over `<inputs...>` through the general
+  pipeline, reporting latency and review-queue rates in `REPORT.md` and exporting
+  CSV, JSON, Excel (`.xlsx`), and `review.{json,html,md}` + crops.
+- `se-eval-answers`: compares any `--predictions <CSV>` against `--answers <GT.csv>`
+  across all shared question columns using Hungarian bipartite assignment (or `--by-id`),
+  writes `ACCURACY.md`, and enforces `--min-accuracy` regression gates.
+- `se-ablations`: compares `--no-deskew --no-register`, `--no-deskew`, and full
+  general-pipeline settings on any survey batch.
 
-## Running Benchmarks
+## Usage Example
 
 ```sh
-cmake --build build
-ctest --test-dir build -L benchmark --output-on-failure
+./build/tools/se-benchmark \
+  --template templates/my_survey.yml \
+  --out benchmark/REPORT.md \
+  --pred-csv out/pred.csv \
+  --out-json out/pred.json \
+  --out-xlsx out/pred.xlsx \
+  --review-dir out/review \
+  --jobs 4 incoming/*.pdf
+
+./build/tools/se-eval-answers \
+  --answers ground_truth.csv \
+  --predictions out/pred.csv \
+  --out benchmark/ACCURACY.md \
+  --min-accuracy 0.90
 ```
-
-## Achieved Results (Layout-A, 29 rows / 127 cells, auto-detected grid)
-
-| Batch | CSV Cohort/Sem | Exact-Match | B10 | B9 | B8 |
-|---|---|---|---|---|---|
-| `Coh1Sem1` | Cohort 1, Sem 1 (23) | **97.0%** (646/666) | 95.9% | 98.4% | 100.0% |
-| `Coh1Sem2` | Cohort 1, Sem 3 (23+1 blank) | **98.2%** (654/666) | 98.1% | 98.4% | 98.6% |
-| `Coh2Sem1` | Cohort 2, Sem 1 (44) | **98.5%** (1253/1272) | 98.4% | 98.6% | 99.2% |
-| **Overall** | **90 filled + 2 blank** | **98.04% (2553/2604)** | — | — | — |
