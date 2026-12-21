@@ -39,6 +39,8 @@ void se_config_init_defaults(se_config_t *cfg) {
     cfg->log_level = SE_LOG_INFO;
     cfg->json_logs = false;
     cfg->dry_run = false;
+    cfg->batch = false;
+    cfg->skip_blank = false;
 }
 
 static char *trim_ws(char *s) {

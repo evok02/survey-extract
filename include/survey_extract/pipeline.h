@@ -49,7 +49,29 @@ se_status_t se_extract_born_digital(const char *path, const se_template_t *tpl,
 se_status_t se_extract_scanned_form(const char *path, se_doc_kind_t kind,
                                     const se_template_t *tpl, const se_config_t *cfg,
                                     se_form_result_t *out);
+se_status_t se_extract_scanned_form_pages(const char *path, se_doc_kind_t kind,
+                                          const se_template_t *tpl, const se_config_t *cfg,
+                                          const int *page_indices, const char *respondent_id,
+                                          se_form_result_t *out);
 void se_form_result_free(se_form_result_t *form);
+
+typedef struct {
+    char path[260];
+    char respondent_id[64];
+    se_doc_kind_t kind;
+    int *page_indices;
+    size_t page_count;
+} se_form_job_t;
+
+typedef struct {
+    se_form_job_t *items;
+    size_t count;
+} se_form_job_list_t;
+
+se_status_t se_collect_form_jobs(const char *const *files, size_t file_count,
+                                 const se_template_t *tpl, const se_config_t *cfg,
+                                 se_form_job_list_t *out);
+void se_form_job_list_free(se_form_job_list_t *list);
 
 /* Preprocess & register */
 se_status_t se_preprocess_deskew(const se_image_t *src, se_image_t *dst, double *angle_deg);

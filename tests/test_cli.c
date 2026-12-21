@@ -123,6 +123,45 @@ static int test_parallel_worker_pool(void) {
     return SE_TEST_PASS;
 }
 
+static int test_batch_and_skip_blank(void) {
+    char *b_argv[] = {"survey-extract", "run", "a.pdf", "--template", "t.yml",
+                      "--out", "o", "--batch", "--skip-blank"};
+    se_cli_args_t args;
+    SE_ASSERT_EQ_INT(se_cli_parse(9, b_argv, &args), SE_OK);
+    SE_ASSERT(args.cfg.batch && args.cfg.skip_blank);
+
+    se_image_t blank;
+    SE_ASSERT_EQ_INT(se_fixture_make_checkbox_row(&blank, 4, 44, -1, false, false, 0, 0), SE_OK);
+    SE_ASSERT_EQ_INT(se_fixture_save_png("tmp_blank_form.png", &blank), SE_OK);
+    FILE *fp = se_fopen_utf8("tmp_blank_tpl.yml", "wb");
+    SE_ASSERT(fp != NULL);
+    fprintf(fp, "survey_id: blank_mini\nlanguages: [eng]\npages:\n  - index: 0\n"
+                "    size: [%d, %d]\n    questions:\n      - id: Q1\n"
+                "        type: single_choice\n        options:\n"
+                "          - {value: \"4\", region: [24, 24, 44, 44], kind: checkbox}\n"
+                "          - {value: \"3\", region: [92, 24, 44, 44], kind: checkbox}\n"
+                "          - {value: \"2\", region: [160, 24, 44, 44], kind: checkbox}\n"
+                "          - {value: \"1\", region: [228, 24, 44, 44], kind: checkbox}\n",
+            blank.width, blank.height);
+    fclose(fp);
+    se_image_free(&blank);
+
+    se_template_t tpl;
+    SE_ASSERT_EQ_INT(se_template_load_yaml("tmp_blank_tpl.yml", &tpl), SE_OK);
+    se_config_t cfg;
+    se_config_init_defaults(&cfg);
+    cfg.deskew = false;
+    cfg.skip_blank = true;
+    se_form_result_t res;
+    int pidx = 0;
+    SE_ASSERT_EQ_INT(se_extract_scanned_form_pages("tmp_blank_form.png", SE_DOC_PHOTO_IMAGE,
+                                                   &tpl, &cfg, &pidx, "custom_r01", &res), SE_OK);
+    SE_ASSERT(!res.ok);
+    se_form_result_free(&res);
+    se_template_free(&tpl);
+    return SE_TEST_PASS;
+}
+
 int main(void) {
     const se_test_case_t cases[] = {
         {"cli_parse_run_options", test_cli_parse_run_options},
@@ -130,7 +169,8 @@ int main(void) {
         {"cli_exit_codes_and_platform", test_cli_exit_codes_and_platform},
         {"cli_e2e_born_digital_run_and_validate", test_cli_e2e_born_digital_run_and_validate},
         {"cli_e2e_scanned_png", test_cli_e2e_scanned_png},
-        {"parallel_worker_pool", test_parallel_worker_pool}
+        {"parallel_worker_pool", test_parallel_worker_pool},
+        {"batch_and_skip_blank", test_batch_and_skip_blank}
     };
     return se_run_suite("cli", cases, sizeof(cases) / sizeof(cases[0]));
 }

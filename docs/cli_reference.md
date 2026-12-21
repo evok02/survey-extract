@@ -24,6 +24,8 @@ survey-extract template detect <INPUT> --out <TEMPLATE.YML>
 | `--deskew` / `--no-deskew` | `--deskew` | Toggle projection-profile deskew |
 | `--no-register` | off | Disable page translation registration |
 | `--auto-grid` | off | Enable automatic geometric checkbox grid detection |
+| `--batch` | off | Process multi-respondent PDFs by matching template pages across all pages |
+| `--skip-blank` | off | Omit forms where all OMR options are unmarked (useful with `--batch`) |
 | `--jobs N` | `1` | Parallel form worker threads (`1..128`) |
 | `--config PATH` | — | TOML/YAML defaults file (CLI overrides file) |
 | `--log-level LEVEL` | `info` | `debug`, `info`, `warn`, `error` |

@@ -90,6 +90,8 @@ se_status_t se_cli_parse(int argc, char **argv, se_cli_args_t *out) {
         } else if (strcmp(a, "--overwrite") == 0) out->cfg.overwrite = true;
         else if (strcmp(a, "--json-logs") == 0) out->cfg.json_logs = true;
         else if (strcmp(a, "--dry-run") == 0) out->cfg.dry_run = true;
+        else if (strcmp(a, "--batch") == 0) out->cfg.batch = true;
+        else if (strcmp(a, "--skip-blank") == 0) out->cfg.skip_blank = true;
         else if (a[0] == '-') return SE_ERR_INVALID_ARG;
         else if (out->input_count < 128) out->inputs[out->input_count++] = a;
     }
@@ -144,20 +146,18 @@ static se_exit_code_t run_inspect(const se_cli_args_t *args) {
 typedef struct {
     const se_cli_args_t *args;
     const se_template_t *tpl;
-    const se_file_list_t *files;
+    const se_form_job_list_t *jobs;
     se_form_result_t *slots;
 } run_job_ctx_t;
 
 static void run_form_worker(size_t i, void *vctx) {
     run_job_ctx_t *c = (run_job_ctx_t *)vctx;
-    const char *path = c->files->items[i];
-    se_doc_info_t info;
-    if (se_ingest_probe(path, &info) != SE_OK) return;
-    se_doc_kind_t kind = se_classify_document(path, &info);
-    if (kind == SE_DOC_BORN_DIGITAL) {
-        se_extract_born_digital(path, c->tpl, c->args->cfg.review_threshold, &c->slots[i]);
-    } else if (kind == SE_DOC_SCANNED_PDF || kind == SE_DOC_PHOTO_IMAGE) {
-        se_extract_scanned_form(path, kind, c->tpl, &c->args->cfg, &c->slots[i]);
+    const se_form_job_t *job = &c->jobs->items[i];
+    if (job->kind == SE_DOC_BORN_DIGITAL) {
+        se_extract_born_digital(job->path, c->tpl, c->args->cfg.review_threshold, &c->slots[i]);
+    } else if (job->kind == SE_DOC_SCANNED_PDF || job->kind == SE_DOC_PHOTO_IMAGE) {
+        se_extract_scanned_form_pages(job->path, job->kind, c->tpl, &c->args->cfg,
+                                      job->page_indices, job->respondent_id, &c->slots[i]);
     }
 }
 
@@ -182,22 +182,35 @@ static se_exit_code_t run_pipeline(const se_cli_args_t *args) {
         se_template_free(&tpl);
         return SE_EXIT_FATAL;
     }
-    se_form_result_t *slots = calloc(files.count, sizeof(se_form_result_t));
-    se_form_result_t *forms = calloc(files.count, sizeof(se_form_result_t));
-    if (!slots || !forms) {
-        free(slots); free(forms);
+    se_form_job_list_t jobs;
+    if (se_collect_form_jobs((const char *const *)files.items, files.count, &tpl,
+                             &args->cfg, &jobs) != SE_OK) {
         se_file_list_free(&files);
         se_template_free(&tpl);
         return SE_EXIT_FATAL;
     }
-    run_job_ctx_t jctx = {args, &tpl, &files, slots};
-    se_parallel_for(files.count, args->cfg.jobs, run_form_worker, &jctx);
+    se_form_result_t *slots = calloc(jobs.count ? jobs.count : 1, sizeof(se_form_result_t));
+    se_form_result_t *forms = calloc(jobs.count ? jobs.count : 1, sizeof(se_form_result_t));
+    if (!slots || !forms) {
+        free(slots); free(forms);
+        se_form_job_list_free(&jobs);
+        se_file_list_free(&files);
+        se_template_free(&tpl);
+        return SE_EXIT_FATAL;
+    }
+    run_job_ctx_t jctx = {args, &tpl, &jobs, slots};
+    se_parallel_for(jobs.count, args->cfg.jobs, run_form_worker, &jctx);
     size_t ok = 0, fail = 0;
-    for (size_t i = 0; i < files.count; ++i) {
+    for (size_t i = 0; i < jobs.count; ++i) {
         if (slots[i].ok) forms[ok++] = slots[i];
-        else { se_form_result_free(&slots[i]); fail++; }
+        else {
+            bool skipped = args->cfg.skip_blank && slots[i].doc_kind != SE_DOC_UNKNOWN;
+            se_form_result_free(&slots[i]);
+            if (!skipped) fail++;
+        }
     }
     free(slots);
+    se_form_job_list_free(&jobs);
     char out_file[512];
     if (ok > 0) {
         if ((args->cfg.formats & SE_FMT_CSV) &&

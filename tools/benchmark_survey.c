@@ -8,23 +8,20 @@
 typedef struct {
     const se_template_t *tpl;
     const se_config_t *cfg;
-    const se_file_list_t *files;
+    const se_form_job_list_t *jobs;
     se_form_result_t *slots;
     double *ms_per_form;
 } bench_ctx_t;
 
 static void bench_worker(size_t i, void *vctx) {
     bench_ctx_t *c = (bench_ctx_t *)vctx;
-    const char *path = c->files->items[i];
+    const se_form_job_t *job = &c->jobs->items[i];
     double t0 = se_monotonic_ms();
-    se_doc_info_t info;
-    if (se_ingest_probe(path, &info) == SE_OK) {
-        se_doc_kind_t kind = se_classify_document(path, &info);
-        if (kind == SE_DOC_BORN_DIGITAL) {
-            se_extract_born_digital(path, c->tpl, c->cfg->review_threshold, &c->slots[i]);
-        } else if (kind == SE_DOC_SCANNED_PDF || kind == SE_DOC_PHOTO_IMAGE) {
-            se_extract_scanned_form(path, kind, c->tpl, c->cfg, &c->slots[i]);
-        }
+    if (job->kind == SE_DOC_BORN_DIGITAL) {
+        se_extract_born_digital(job->path, c->tpl, c->cfg->review_threshold, &c->slots[i]);
+    } else if (job->kind == SE_DOC_SCANNED_PDF || job->kind == SE_DOC_PHOTO_IMAGE) {
+        se_extract_scanned_form_pages(job->path, job->kind, c->tpl, c->cfg,
+                                      job->page_indices, job->respondent_id, &c->slots[i]);
     }
     c->ms_per_form[i] = se_monotonic_ms() - t0;
 }
@@ -51,6 +48,8 @@ int main(int argc, char **argv) {
             cfg.review_threshold = atof(argv[++i]);
         else if (strcmp(argv[i], "--no-deskew") == 0) cfg.deskew = false;
         else if (strcmp(argv[i], "--no-register") == 0) cfg.use_register = false;
+        else if (strcmp(argv[i], "--batch") == 0) cfg.batch = true;
+        else if (strcmp(argv[i], "--skip-blank") == 0) cfg.skip_blank = true;
         else if (argv[i][0] != '-' && n_in < 256) inputs[n_in++] = argv[i];
     }
     if (!cfg.template_path[0] || n_in == 0) {
@@ -70,23 +69,31 @@ int main(int argc, char **argv) {
         return 77;
     }
 
-    se_form_result_t *slots = calloc(files.count, sizeof(se_form_result_t));
-    se_form_result_t *forms = calloc(files.count, sizeof(se_form_result_t));
-    double *ms = calloc(files.count, sizeof(double));
+    se_form_job_list_t jobs;
+    if (se_collect_form_jobs((const char *const *)files.items, files.count, &tpl,
+                             &cfg, &jobs) != SE_OK) {
+        se_file_list_free(&files); se_template_free(&tpl);
+        return 2;
+    }
+
+    se_form_result_t *slots = calloc(jobs.count ? jobs.count : 1, sizeof(se_form_result_t));
+    se_form_result_t *forms = calloc(jobs.count ? jobs.count : 1, sizeof(se_form_result_t));
+    double *ms = calloc(jobs.count ? jobs.count : 1, sizeof(double));
     if (!slots || !forms || !ms) {
         free(slots); free(forms); free(ms);
+        se_form_job_list_free(&jobs);
         se_file_list_free(&files); se_template_free(&tpl);
         return 2;
     }
 
     double t0 = se_monotonic_ms();
-    bench_ctx_t ctx = {&tpl, &cfg, &files, slots, ms};
-    se_parallel_for(files.count, cfg.jobs, bench_worker, &ctx);
+    bench_ctx_t ctx = {&tpl, &cfg, &jobs, slots, ms};
+    se_parallel_for(jobs.count, cfg.jobs, bench_worker, &ctx);
     double wall_ms = se_monotonic_ms() - t0;
 
     size_t ok = 0, tot_fields = 0, flagged = 0, blanks = 0;
     double sum_ms = 0.0;
-    for (size_t i = 0; i < files.count; ++i) {
+    for (size_t i = 0; i < jobs.count; ++i) {
         sum_ms += ms[i];
         if (!slots[i].ok) { se_form_result_free(&slots[i]); continue; }
         forms[ok++] = slots[i];
@@ -98,6 +105,8 @@ int main(int argc, char **argv) {
         }
     }
     free(slots);
+    size_t job_count = jobs.count;
+    se_form_job_list_free(&jobs);
 
     if (ok > 0) {
         if (pred_csv) se_export_csv(pred_csv, forms, ok);
@@ -122,10 +131,10 @@ int main(int argc, char **argv) {
                     "| Template | Forms OK | Total Fields | Flagged | Blank | Avg ms/form | Wall ms |\n"
                     "|---|---|---|---|---|---|---|\n"
                     "| `%s` | %zu/%zu | %zu | %.1f%% (%zu) | %.1f%% (%zu) | %.1f | %.1f |\n",
-                tpl.survey_id, ok, files.count, tot_fields,
+                tpl.survey_id, ok, job_count, tot_fields,
                 100.0 * (double)flagged / tf, flagged,
                 100.0 * (double)blanks / tf, blanks,
-                files.count > 0 ? sum_ms / (double)files.count : 0.0, wall_ms);
+                job_count > 0 ? sum_ms / (double)job_count : 0.0, wall_ms);
         fclose(fp);
     }
 
