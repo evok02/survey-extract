@@ -24,18 +24,22 @@ static bool has_box_borders(const uint8_t *mask, int w, int h, int x0, int y0, i
     int bw = x1 - x0 + 1, bh = y1 - y0 + 1;
     int top = 0, bot = 0, left = 0, right = 0;
     for (int x = x0; x <= x1; ++x) {
-        if (mask[y0 * w + x] || (y0 + 1 < h && mask[(y0 + 1) * w + x])) top++;
-        if (mask[y1 * w + x] || (y1 > 0 && mask[(y1 - 1) * w + x])) bot++;
+        if (mask[y0 * w + x] || (y0 + 1 < h && mask[(y0 + 1) * w + x]) ||
+            (y0 + 2 < h && mask[(y0 + 2) * w + x])) top++;
+        if (mask[y1 * w + x] || (y1 > 0 && mask[(y1 - 1) * w + x]) ||
+            (y1 > 1 && mask[(y1 - 2) * w + x])) bot++;
     }
     for (int y = y0; y <= y1; ++y) {
-        if (mask[y * w + x0] || (x0 + 1 < w && mask[y * w + (x0 + 1)])) left++;
-        if (mask[y * w + x1] || (x1 > 0 && mask[y * w + (x1 - 1)])) right++;
+        if (mask[y * w + x0] || (x0 + 1 < w && mask[y * w + (x0 + 1)]) ||
+            (x0 + 2 < w && mask[y * w + (x0 + 2)])) left++;
+        if (mask[y * w + x1] || (x1 > 0 && mask[y * w + (x1 - 1)]) ||
+            (x1 > 1 && mask[y * w + (x1 - 2)])) right++;
     }
     int edges = (top * 100 >= bw * 60) + (bot * 100 >= bw * 60)
               + (left * 100 >= bh * 60) + (right * 100 >= bh * 60);
     if (edges < 4) return false;
-    int corners = corner_dark(mask, w, h, x0, y0) + corner_dark(mask, w, h, x1, y0)
-                + corner_dark(mask, w, h, x0, y1) + corner_dark(mask, w, h, x1, y1);
+    int corners = corner_dark(mask, w, h, x0 + 1, y0 + 1) + corner_dark(mask, w, h, x1 - 1, y0 + 1)
+                + corner_dark(mask, w, h, x0 + 1, y1 - 1) + corner_dark(mask, w, h, x1 - 1, y1 - 1);
     return corners >= 3;
 }
 
