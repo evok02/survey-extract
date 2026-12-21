@@ -67,6 +67,7 @@ se_status_t se_cli_parse(int argc, char **argv, se_cli_args_t *out) {
             if (parse_format(argv[++i], &out->cfg.formats, &seen_fmt) != SE_OK)
                 return SE_ERR_INVALID_ARG;
         } else if (strcmp(a, "--dpi") == 0 && i + 1 < argc) out->cfg.dpi = atoi(argv[++i]);
+        else if (strcmp(a, "--pages") == 0 && i + 1 < argc) out->cfg.detect_pages = atoi(argv[++i]);
         else if (strcmp(a, "--jobs") == 0 && i + 1 < argc) out->cfg.jobs = atoi(argv[++i]);
         else if (strcmp(a, "--review-threshold") == 0 && i + 1 < argc)
             out->cfg.review_threshold = atof(argv[++i]);
@@ -307,13 +308,37 @@ se_exit_code_t se_cli_execute(const se_cli_args_t *args) {
     if (args->cmd == SE_CMD_RUN) return run_pipeline(args);
     if (args->cmd == SE_CMD_VALIDATE) return run_validate(args);
     if (args->cmd == SE_CMD_TEMPLATE_DETECT) {
-        se_image_t img = {0};
-        se_box_list_t bx = {0};
-        se_status_t st = se_ingest_render_page(args->inputs[0], 0, args->cfg.dpi, &img);
-        if (st == SE_OK) st = se_layout_detect_checkboxes(&img, &bx);
-        if (st == SE_OK) st = se_layout_write_generic_yaml(args->cfg.out_path, &bx, img.width, img.height);
-        se_box_list_free(&bx);
-        se_image_free(&img);
+        se_doc_info_t info;
+        if (se_ingest_probe(args->inputs[0], &info) != SE_OK || info.page_count <= 0)
+            return SE_EXIT_ALL_FAILED;
+        int np = args->cfg.detect_pages;
+        if (np <= 0) np = (info.page_count <= 4) ? info.page_count : 1;
+        if (np > info.page_count) np = info.page_count;
+        if (args->cfg.detect_pages <= 0 && info.page_count > 4) {
+            fprintf(stderr, "note: %s has %d pages; scanning page 1 (pass --pages N for multi-page templates)\n",
+                    args->inputs[0], info.page_count);
+        }
+        se_box_list_t *pages = calloc((size_t)np, sizeof(se_box_list_t));
+        int *ws = calloc((size_t)np, sizeof(int));
+        int *hs = calloc((size_t)np, sizeof(int));
+        if (!pages || !ws || !hs) { free(pages); free(ws); free(hs); return SE_EXIT_FATAL; }
+        se_status_t st = SE_OK;
+        for (int p = 0; p < np; ++p) {
+            se_image_t img = {0};
+            st = se_ingest_render_page(args->inputs[0], p, args->cfg.dpi, &img);
+            if (st == SE_OK) {
+                ws[p] = img.width;
+                hs[p] = img.height;
+                st = se_layout_detect_checkboxes(&img, &pages[p]);
+            }
+            se_image_free(&img);
+            if (st != SE_OK) break;
+        }
+        if (st == SE_OK) {
+            st = se_layout_write_generic_yaml_pages(args->cfg.out_path, pages, ws, hs, (size_t)np);
+        }
+        for (int p = 0; p < np; ++p) se_box_list_free(&pages[p]);
+        free(pages); free(ws); free(hs);
         return st == SE_OK ? SE_EXIT_OK : SE_EXIT_ALL_FAILED;
     }
     return SE_EXIT_FATAL;

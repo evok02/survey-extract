@@ -8,6 +8,18 @@ static uint8_t luma_at(const se_image_t *img, int x, int y) {
     return (uint8_t)((77 * p[0] + 150 * p[1] + 29 * p[2]) >> 8);
 }
 
+static bool corner_dark(const uint8_t *mask, int w, int h, int cx, int cy) {
+    for (int dy = -1; dy <= 1; ++dy) {
+        int y = cy + dy;
+        if (y < 0 || y >= h) continue;
+        for (int dx = -1; dx <= 1; ++dx) {
+            int x = cx + dx;
+            if (x >= 0 && x < w && mask[y * w + x]) return true;
+        }
+    }
+    return false;
+}
+
 static bool has_box_borders(const uint8_t *mask, int w, int h, int x0, int y0, int x1, int y1) {
     int bw = x1 - x0 + 1, bh = y1 - y0 + 1;
     int top = 0, bot = 0, left = 0, right = 0;
@@ -19,9 +31,12 @@ static bool has_box_borders(const uint8_t *mask, int w, int h, int x0, int y0, i
         if (mask[y * w + x0] || (x0 + 1 < w && mask[y * w + (x0 + 1)])) left++;
         if (mask[y * w + x1] || (x1 > 0 && mask[y * w + (x1 - 1)])) right++;
     }
-    int good = (top * 100 >= bw * 55) + (bot * 100 >= bw * 55)
-             + (left * 100 >= bh * 55) + (right * 100 >= bh * 55);
-    return good >= 3;
+    int edges = (top * 100 >= bw * 60) + (bot * 100 >= bw * 60)
+              + (left * 100 >= bh * 60) + (right * 100 >= bh * 60);
+    if (edges < 4) return false;
+    int corners = corner_dark(mask, w, h, x0, y0) + corner_dark(mask, w, h, x1, y0)
+                + corner_dark(mask, w, h, x0, y1) + corner_dark(mask, w, h, x1, y1);
+    return corners >= 3;
 }
 
 static se_status_t push_box(se_box_list_t *list, se_rect_t r) {
@@ -88,8 +103,8 @@ se_status_t se_layout_detect_checkboxes(const se_image_t *img, se_box_list_t *ou
             }
             int bw = x1 - x0 + 1, bh = y1 - y0 + 1;
             if (bw >= min_sz && bw <= max_sz && bh >= min_sz && bh <= max_sz &&
-                bw * 100 >= bh * 72 && bh * 100 >= bw * 72 &&
-                cnt < bw * bh * 85 / 100 && has_box_borders(mask, w, h, x0, y0, x1, y1)) {
+                bw * 100 >= bh * 80 && bh * 100 >= bw * 80 &&
+                cnt < bw * bh * 80 / 100 && has_box_borders(mask, w, h, x0, y0, x1, y1)) {
                 if (push_box(out, (se_rect_t){x0, y0, bw, bh}) != SE_OK) {
                     free(mask); free(vis); free(stack);
                     se_box_list_free(out);

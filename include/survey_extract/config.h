@@ -18,7 +18,7 @@ typedef struct {
     char template_path[260], out_path[260], review_dir[260], config_path[260];
     char lang[32];
     unsigned int formats;
-    int dpi, jobs;
+    int dpi, jobs, detect_pages;
     double review_threshold;
     se_report_kind_t report;
     se_rotate_mode_t rotate;

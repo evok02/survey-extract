@@ -27,6 +27,7 @@ void se_config_init_defaults(se_config_t *cfg) {
     strncpy(cfg->lang, "deu+eng", sizeof(cfg->lang) - 1);
     cfg->formats = SE_FMT_CSV;
     cfg->dpi = 300;
+    cfg->detect_pages = 0;
     cfg->review_threshold = 0.85;
     cfg->report = SE_REPORT_HTML;
     cfg->deskew = true;
