@@ -46,7 +46,8 @@ se_status_t se_interpret_single_choice(const se_image_t *img, const se_question_
     double margin = best_fill - second_fill;
     if (margin < 0.0) margin = 0.0;
 
-    if (marked_cnt == 0) {
+    bool faint_hit = (marked_cnt == 0 && best_fill >= 0.08 && best_fill > second_fill * 2.5);
+    if (marked_cnt == 0 && !faint_hit) {
         out->value[0] = '\0';
         out->confidence = 0.20;
         out->needs_review = true;
@@ -55,10 +56,11 @@ se_status_t se_interpret_single_choice(const se_image_t *img, const se_question_
         out->provenance.bbox = q->options[best_idx].region;
         double m_conf = clamp01(margin / 0.14);
         double conf = m_conf * best.confidence;
+        if (marked_cnt == 0) conf *= 0.65;
         if (marked_cnt > 1) conf = conf < 0.55 ? conf : 0.55;
         if (best.struck_through || any_struck) conf *= 0.45;
         out->confidence = clamp01(conf);
-        out->needs_review = (out->confidence < threshold) || (marked_cnt > 1) || any_struck;
+        out->needs_review = (out->confidence < threshold) || (marked_cnt != 1) || any_struck;
     }
     snprintf(out->raw, sizeof(out->raw), "fill=%.3f;margin=%.3f;marks=%d%s",
              best.fill_ratio, margin, marked_cnt, any_struck ? ";strike" : "");

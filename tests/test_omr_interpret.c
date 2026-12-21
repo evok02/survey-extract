@@ -89,6 +89,22 @@ static int test_blank_faint_double_and_multi(void) {
     SE_ASSERT_EQ_STR(rm.value, "4;2");
     SE_ASSERT(!rm.needs_review);
     se_image_free(&dbl);
+
+    /* Very light mark (~0.11 fill, below 0.14 marked threshold) with 0.00 in others */
+    se_image_t vlight;
+    SE_ASSERT_EQ_INT(se_fixture_make_checkbox_row(&vlight, 4, 44, -1, false, false, 0, 0), SE_OK);
+    for (int d = 10; d < 34; ++d) {
+        vlight.data[(24 + d) * vlight.stride + (24 + 68 + d)] = 150;
+        vlight.data[(24 + d) * vlight.stride + (24 + 68 + d + 1)] = 150;
+        vlight.data[(24 + d) * vlight.stride + (24 + 68 + 43 - d)] = 150;
+        vlight.data[(24 + d) * vlight.stride + (24 + 68 + 42 - d)] = 150;
+    }
+    q.type = SE_QTYPE_SINGLE_CHOICE;
+    se_answer_record_t rvl;
+    SE_ASSERT_EQ_INT(se_interpret_single_choice(&vlight, &q, 0.85, &rvl), SE_OK);
+    SE_ASSERT_EQ_STR(rvl.value, "3");
+    SE_ASSERT(rvl.needs_review);
+    se_image_free(&vlight);
     return SE_TEST_PASS;
 }
 

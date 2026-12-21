@@ -9,8 +9,8 @@ static uint8_t sample_luma(const se_image_t *img, int x, int y) {
 }
 
 static bool detect_strikethrough(const se_image_t *img, se_rect_t box) {
-    int ext = box.w / 6;
-    if (ext < 4) ext = 4;
+    int ext = box.w / 5;
+    if (ext < 6) ext = 6;
     int x_start = box.x - ext;
     int x_end = box.x + box.w + ext;
     int y_lo = box.y + box.h / 4;
@@ -35,9 +35,9 @@ static bool detect_strikethrough(const se_image_t *img, se_rect_t box) {
                     if (dark) hits_out++;
                 }
             }
-            if (tot_in > 0 && tot_out > 0 &&
+            if (tot_in > 0 && tot_out >= 6 &&
                 (double)hits_in / (double)tot_in >= 0.72 &&
-                (double)hits_out / (double)tot_out >= 0.50) {
+                (double)hits_out / (double)tot_out >= 0.60) {
                 return true;
             }
         }

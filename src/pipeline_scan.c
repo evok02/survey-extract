@@ -269,7 +269,7 @@ se_status_t se_extract_scanned_form_pages(const char *path, se_doc_kind_t kind,
     for (size_t p = 0; p < tpl->page_count; ++p) {
         const se_page_template_t *pg = &tpl->pages[p];
         int pdf_page = page_indices ? page_indices[p] : pg->index;
-        se_image_t raw = {0}, rot = {0}, lit = {0}, proc = {0};
+        se_image_t raw = {0}, rot = {0}, unwarp = {0}, lit = {0}, proc = {0};
         se_status_t st = se_ingest_render_page(path, pdf_page, cfg->dpi, &raw);
         if (st != SE_OK) { se_form_result_free(out); out->doc_kind = SE_DOC_UNKNOWN; return st; }
 
@@ -279,8 +279,25 @@ se_status_t se_extract_scanned_form_pages(const char *path, se_doc_kind_t kind,
         }
         se_quality_t qual = {100.0, 1.0, true};
         se_ingest_quality_check(cur, &qual);
-        if (kind == SE_DOC_PHOTO_IMAGE && se_preprocess_normalize_lighting(cur, &lit) == SE_OK) {
-            cur = &lit;
+        if (kind == SE_DOC_PHOTO_IMAGE) {
+            se_quad_t quad;
+            if (se_preprocess_find_page_quad(cur, &quad) == SE_OK) {
+                double min_x = quad.x[0] < quad.x[3] ? quad.x[0] : quad.x[3];
+                double max_x = quad.x[1] > quad.x[2] ? quad.x[1] : quad.x[2];
+                double min_y = quad.y[0] < quad.y[1] ? quad.y[0] : quad.y[1];
+                double max_y = quad.y[2] > quad.y[3] ? quad.y[2] : quad.y[3];
+                double qw = max_x - min_x, qh = max_y - min_y;
+                bool inset = (min_x > cur->width * 0.04 || min_y > cur->height * 0.04 ||
+                              max_x < cur->width * 0.96 || max_y < cur->height * 0.96);
+                if (inset && qw > cur->width * 0.4 && qh > cur->height * 0.4) {
+                    int uw = pg->width > 0 ? pg->width : cur->width;
+                    int uh = pg->height > 0 ? pg->height : cur->height;
+                    if (se_preprocess_unwarp_quad(cur, &quad, uw, uh, &unwarp) == SE_OK) {
+                        cur = &unwarp;
+                    }
+                }
+            }
+            if (se_preprocess_normalize_lighting(cur, &lit) == SE_OK) cur = &lit;
         }
         if (cfg->deskew) {
             double ang = 0.0;
@@ -301,8 +318,8 @@ se_status_t se_extract_scanned_form_pages(const char *path, se_doc_kind_t kind,
                 sopts = malloc(q.option_count * sizeof(se_option_def_t));
                 if (!sopts) {
                     se_box_list_free(&page_boxes);
-                    se_image_free(&raw); se_image_free(&rot); se_image_free(&lit);
-                    se_image_free(&proc); se_form_result_free(out);
+                    se_image_free(&raw); se_image_free(&rot); se_image_free(&unwarp);
+                    se_image_free(&lit); se_image_free(&proc); se_form_result_free(out);
                     out->doc_kind = SE_DOC_UNKNOWN;
                     return SE_ERR_NOMEM;
                 }
@@ -329,8 +346,8 @@ se_status_t se_extract_scanned_form_pages(const char *path, se_doc_kind_t kind,
             free(sopts);
             if (st != SE_OK) {
                 se_box_list_free(&page_boxes);
-                se_image_free(&raw); se_image_free(&rot); se_image_free(&lit);
-                se_image_free(&proc); se_form_result_free(out);
+                se_image_free(&raw); se_image_free(&rot); se_image_free(&unwarp);
+                se_image_free(&lit); se_image_free(&proc); se_form_result_free(out);
                 out->doc_kind = SE_DOC_UNKNOWN;
                 return st;
             }
@@ -351,20 +368,22 @@ se_status_t se_extract_scanned_form_pages(const char *path, se_doc_kind_t kind,
         se_box_list_free(&page_boxes);
         se_image_free(&raw);
         se_image_free(&rot);
+        se_image_free(&unwarp);
         se_image_free(&lit);
         se_image_free(&proc);
     }
 
     if (cfg->skip_blank) {
-        bool has_omr = false, any_marked = false;
+        size_t omr_cnt = 0, marked_cnt = 0;
         for (size_t i = 0; i < ai; ++i) {
             if (out->answers[i].type == SE_QTYPE_SINGLE_CHOICE ||
                 out->answers[i].type == SE_QTYPE_MULTI_CHOICE) {
-                has_omr = true;
-                if (out->answers[i].value[0]) { any_marked = true; break; }
+                omr_cnt++;
+                if (out->answers[i].value[0]) marked_cnt++;
             }
         }
-        if (has_omr && !any_marked) {
+        size_t min_marks = omr_cnt >= 8 ? 4 : 1;
+        if (omr_cnt > 0 && marked_cnt < min_marks) {
             se_form_result_free(out);
             out->ok = false;
             return SE_OK;
