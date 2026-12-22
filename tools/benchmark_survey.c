@@ -13,17 +13,17 @@ typedef struct {
     double *ms_per_form;
 } bench_ctx_t;
 
-static void bench_worker(size_t i, void *vctx) {
-    bench_ctx_t *c = (bench_ctx_t *)vctx;
-    const se_form_job_t *job = &c->jobs->items[i];
-    double t0 = se_monotonic_ms();
+static void bench_worker(size_t idx, void *vctx) {
+    bench_ctx_t *ctx = (bench_ctx_t *)vctx;
+    const se_form_job_t *job = &ctx->jobs->items[idx];
+    double start_ms = se_monotonic_ms();
     if (job->kind == SE_DOC_BORN_DIGITAL) {
-        se_extract_born_digital(job->path, c->tpl, c->cfg->review_threshold, &c->slots[i]);
+        se_extract_born_digital(job->path, ctx->tpl, ctx->cfg->review_threshold, &ctx->slots[idx]);
     } else if (job->kind == SE_DOC_SCANNED_PDF || job->kind == SE_DOC_PHOTO_IMAGE) {
-        se_extract_scanned_form_pages(job->path, job->kind, c->tpl, c->cfg,
-                                      job->page_indices, job->respondent_id, &c->slots[i]);
+        se_extract_scanned_form_pages(job->path, job->kind, ctx->tpl, ctx->cfg,
+                                      job->page_indices, job->respondent_id, &ctx->slots[idx]);
     }
-    c->ms_per_form[i] = se_monotonic_ms() - t0;
+    ctx->ms_per_form[idx] = se_monotonic_ms() - start_ms;
 }
 
 int main(int argc, char **argv) {
@@ -84,10 +84,10 @@ int main(int argc, char **argv) {
         return 2;
     }
 
-    double t0 = se_monotonic_ms();
+    double start_ms = se_monotonic_ms();
     bench_ctx_t ctx = {&tpl, &cfg, &jobs, slots, ms};
     se_parallel_for(jobs.count, cfg.jobs, bench_worker, &ctx);
-    double wall_ms = se_monotonic_ms() - t0;
+    double wall_ms = se_monotonic_ms() - start_ms;
 
     size_t ok = 0, tot_fields = 0, flagged = 0, blanks = 0;
     double sum_ms = 0.0;
@@ -96,10 +96,10 @@ int main(int argc, char **argv) {
         if (!slots[i].ok) { se_form_result_free(&slots[i]); continue; }
         forms[ok++] = slots[i];
         for (size_t j = 0; j < slots[i].answer_count; ++j) {
-            const se_answer_record_t *a = &slots[i].answers[j];
+            const se_answer_record_t *answer = &slots[i].answers[j];
             tot_fields++;
-            if (a->needs_review) flagged++;
-            if (!a->value[0] && a->type != SE_QTYPE_OPEN_TEXT) blanks++;
+            if (answer->needs_review) flagged++;
+            if (!answer->value[0] && answer->type != SE_QTYPE_OPEN_TEXT) blanks++;
         }
     }
     free(slots);
@@ -111,29 +111,29 @@ int main(int argc, char **argv) {
         if (out_json) se_export_json(out_json, forms, ok);
         if (out_xlsx) se_export_xlsx(out_xlsx, forms, ok);
         if (cfg.review_dir[0]) {
-            char rp[512];
+            char review_path[512];
             se_mkdir_p(cfg.review_dir);
-            if (se_path_join(rp, sizeof(rp), cfg.review_dir, "review.json") == SE_OK)
-                se_review_write_sidecar(rp, forms, ok);
-            if (se_path_join(rp, sizeof(rp), cfg.review_dir, "review.html") == SE_OK)
-                se_review_write_html(rp, forms, ok);
-            if (se_path_join(rp, sizeof(rp), cfg.review_dir, "review.md") == SE_OK)
-                se_review_write_md(rp, forms, ok);
+            if (se_path_join(review_path, sizeof(review_path), cfg.review_dir, "review.json") == SE_OK)
+                se_review_write_sidecar(review_path, forms, ok);
+            if (se_path_join(review_path, sizeof(review_path), cfg.review_dir, "review.html") == SE_OK)
+                se_review_write_html(review_path, forms, ok);
+            if (se_path_join(review_path, sizeof(review_path), cfg.review_dir, "review.md") == SE_OK)
+                se_review_write_md(review_path, forms, ok);
         }
     }
 
-    FILE *fp = se_fopen_utf8(out_md, "wb");
-    if (fp) {
-        double tf = tot_fields > 0 ? (double)tot_fields : 1.0;
-        fprintf(fp, "# SurveyExtract Benchmark Report\n\n"
-                    "| Template | Forms OK | Total Fields | Flagged | Blank | Avg ms/form | Wall ms |\n"
-                    "|---|---|---|---|---|---|---|\n"
-                    "| `%s` | %zu/%zu | %zu | %.1f%% (%zu) | %.1f%% (%zu) | %.1f | %.1f |\n",
+    FILE *file = se_fopen_utf8(out_md, "wb");
+    if (file) {
+        double denom_fields = tot_fields > 0 ? (double)tot_fields : 1.0;
+        fprintf(file, "# SurveyExtract Benchmark Report\n\n"
+                      "| Template | Forms OK | Total Fields | Flagged | Blank | Avg ms/form | Wall ms |\n"
+                      "|---|---|---|---|---|---|---|\n"
+                      "| `%s` | %zu/%zu | %zu | %.1f%% (%zu) | %.1f%% (%zu) | %.1f | %.1f |\n",
                 tpl.survey_id, ok, job_count, tot_fields,
-                100.0 * (double)flagged / tf, flagged,
-                100.0 * (double)blanks / tf, blanks,
+                100.0 * (double)flagged / denom_fields, flagged,
+                100.0 * (double)blanks / denom_fields, blanks,
                 job_count > 0 ? sum_ms / (double)job_count : 0.0, wall_ms);
-        fclose(fp);
+        fclose(file);
     }
 
     for (size_t i = 0; i < ok; ++i) se_form_result_free(&forms[i]);

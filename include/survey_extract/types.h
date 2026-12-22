@@ -13,12 +13,16 @@ typedef struct {
 } se_image_t;
 
 typedef enum {
-    SE_DOC_UNKNOWN = 0, SE_DOC_BORN_DIGITAL = 1,
-    SE_DOC_SCANNED_PDF = 2, SE_DOC_PHOTO_IMAGE = 3
+    SE_DOC_UNKNOWN = 0,
+    SE_DOC_BORN_DIGITAL = 1,
+    SE_DOC_SCANNED_PDF = 2,
+    SE_DOC_PHOTO_IMAGE = 3
 } se_doc_kind_t;
 
 typedef enum {
-    SE_QTYPE_SINGLE_CHOICE = 0, SE_QTYPE_MULTI_CHOICE = 1, SE_QTYPE_OPEN_TEXT = 2
+    SE_QTYPE_SINGLE_CHOICE = 0,
+    SE_QTYPE_MULTI_CHOICE = 1,
+    SE_QTYPE_OPEN_TEXT = 2
 } se_question_type_t;
 
 typedef struct {

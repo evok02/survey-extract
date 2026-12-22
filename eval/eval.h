@@ -14,10 +14,10 @@ typedef struct {
     size_t review_tn;
 } se_eval_counts_t;
 
-void se_eval_record_field(se_eval_counts_t *c, bool correct, bool flagged);
-double se_eval_accuracy(const se_eval_counts_t *c);
-double se_eval_review_precision(const se_eval_counts_t *c);
-double se_eval_review_recall(const se_eval_counts_t *c);
+void se_eval_record_field(se_eval_counts_t *counts, bool correct, bool flagged);
+double se_eval_accuracy(const se_eval_counts_t *counts);
+double se_eval_review_precision(const se_eval_counts_t *counts);
+double se_eval_review_recall(const se_eval_counts_t *counts);
 double se_eval_cer(const char *ref, const char *hyp);
 double se_eval_wer(const char *ref, const char *hyp);
 

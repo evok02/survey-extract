@@ -21,79 +21,84 @@ typedef struct {
 } csv_table_t;
 
 static int split_csv_line(char *line, char **cols, int cap) {
-    int n = 0;
-    char *p = line;
-    while (*p && (*p == '\r' || *p == '\n')) p++;
-    while (n < cap) {
-        if (*p == '"') {
-            cols[n++] = ++p;
-            while (*p && !(*p == '"' && (p[1] == ',' || p[1] == '\r' || p[1] == '\n' || !p[1]))) p++;
-            if (*p == '"') *p++ = '\0';
+    int count = 0;
+    char *cursor = line;
+    while (*cursor && (*cursor == '\r' || *cursor == '\n')) cursor++;
+    while (count < cap) {
+        if (*cursor == '"') {
+            cols[count++] = ++cursor;
+            while (*cursor && !(*cursor == '"' &&
+                   (cursor[1] == ',' || cursor[1] == '\r' || cursor[1] == '\n' || !cursor[1])))
+                cursor++;
+            if (*cursor == '"') *cursor++ = '\0';
         } else {
-            cols[n++] = p;
-            while (*p && *p != ',' && *p != '\r' && *p != '\n') p++;
+            cols[count++] = cursor;
+            while (*cursor && *cursor != ',' && *cursor != '\r' && *cursor != '\n') cursor++;
         }
-        if (*p == ',') *p++ = '\0';
-        else { *p = '\0'; break; }
+        if (*cursor == ',') *cursor++ = '\0';
+        else { *cursor = '\0'; break; }
     }
-    return n;
+    return count;
 }
 
-static bool is_meta_col(const char *s) {
-    return strcmp(s, "ID") == 0 || strcmp(s, "respondent_id") == 0 ||
-           strcmp(s, "Cohort") == 0 || strcmp(s, "Semester") == 0 || strcmp(s, "Flag") == 0;
+static bool is_meta_col(const char *name) {
+    return strcmp(name, "ID") == 0 || strcmp(name, "respondent_id") == 0 ||
+           strcmp(name, "Cohort") == 0 || strcmp(name, "Semester") == 0 || strcmp(name, "Flag") == 0;
 }
 
-static void csv_free(csv_table_t *t) {
-    if (!t) return;
-    for (int r = 0; r < t->nrows; ++r) {
-        for (int c = 0; c < t->ncols; ++c) free(t->rows[r].cells[c]);
-        free(t->rows[r].cells);
+static void csv_free(csv_table_t *table) {
+    if (!table) return;
+    for (int row_idx = 0; row_idx < table->nrows; ++row_idx) {
+        for (int col_idx = 0; col_idx < table->ncols; ++col_idx)
+            free(table->rows[row_idx].cells[col_idx]);
+        free(table->rows[row_idx].cells);
     }
-    free(t->rows);
-    memset(t, 0, sizeof(*t));
+    free(table->rows);
+    memset(table, 0, sizeof(*table));
 }
 
-static bool csv_load(const char *path, csv_table_t *t) {
-    FILE *fp = se_fopen_utf8(path, "rb");
+static bool csv_load(const char *path, csv_table_t *table) {
+    FILE *file = se_fopen_utf8(path, "rb");
     char line[8192], *cols[MAX_COLS];
-    memset(t, 0, sizeof(*t));
-    t->id_col = -1;
-    if (!fp || !fgets(line, sizeof(line), fp)) { if (fp) fclose(fp); return false; }
-    t->ncols = split_csv_line(line, cols, MAX_COLS);
-    for (int c = 0; c < t->ncols; ++c) {
-        snprintf(t->col_names[c], sizeof(t->col_names[c]), "%s", cols[c]);
-        if (strcmp(cols[c], "respondent_id") == 0 || (t->id_col < 0 && strcmp(cols[c], "ID") == 0))
-            t->id_col = c;
+    memset(table, 0, sizeof(*table));
+    table->id_col = -1;
+    if (!file || !fgets(line, sizeof(line), file)) { if (file) fclose(file); return false; }
+    table->ncols = split_csv_line(line, cols, MAX_COLS);
+    for (int col_idx = 0; col_idx < table->ncols; ++col_idx) {
+        snprintf(table->col_names[col_idx], sizeof(table->col_names[col_idx]), "%s", cols[col_idx]);
+        if (strcmp(cols[col_idx], "respondent_id") == 0 ||
+            (table->id_col < 0 && strcmp(cols[col_idx], "ID") == 0))
+            table->id_col = col_idx;
     }
-    t->rows = calloc(MAX_ROWS, sizeof(csv_row_t));
-    if (!t->rows) { fclose(fp); return false; }
-    while (t->nrows < MAX_ROWS && fgets(line, sizeof(line), fp)) {
-        int nc = split_csv_line(line, cols, MAX_COLS);
-        if (nc <= 0 || !cols[0][0]) continue;
-        csv_row_t *r = &t->rows[t->nrows++];
-        r->cells = calloc((size_t)t->ncols, sizeof(char *));
-        if (!r->cells) { fclose(fp); csv_free(t); return false; }
-        if (t->id_col >= 0 && t->id_col < nc) snprintf(r->id, sizeof(r->id), "%s", cols[t->id_col]);
-        for (int c = 0; c < t->ncols; ++c) {
-            const char *v = (c < nc) ? cols[c] : "";
-            size_t len = strlen(v);
-            r->cells[c] = malloc(len + 1);
-            if (r->cells[c]) memcpy(r->cells[c], v, len + 1);
+    table->rows = calloc(MAX_ROWS, sizeof(csv_row_t));
+    if (!table->rows) { fclose(file); return false; }
+    while (table->nrows < MAX_ROWS && fgets(line, sizeof(line), file)) {
+        int num_cols = split_csv_line(line, cols, MAX_COLS);
+        if (num_cols <= 0 || !cols[0][0]) continue;
+        csv_row_t *row = &table->rows[table->nrows++];
+        row->cells = calloc((size_t)table->ncols, sizeof(char *));
+        if (!row->cells) { fclose(file); csv_free(table); return false; }
+        if (table->id_col >= 0 && table->id_col < num_cols)
+            snprintf(row->id, sizeof(row->id), "%s", cols[table->id_col]);
+        for (int col_idx = 0; col_idx < table->ncols; ++col_idx) {
+            const char *val = (col_idx < num_cols) ? cols[col_idx] : "";
+            size_t len = strlen(val);
+            row->cells[col_idx] = malloc(len + 1);
+            if (row->cells[col_idx]) memcpy(row->cells[col_idx], val, len + 1);
         }
     }
-    fclose(fp);
-    return t->nrows > 0;
+    fclose(file);
+    return table->nrows > 0;
 }
 
-static double row_agree(const csv_row_t *pr, const csv_row_t *tr,
+static double row_agree(const csv_row_t *pred_row, const csv_row_t *truth_row,
                         const int *pcol, const int *tcol, int nshared) {
     int ok = 0, tot = 0;
-    for (int k = 0; k < nshared; ++k) {
-        const char *tv = tr->cells[tcol[k]];
-        if (!tv || !tv[0]) continue;
+    for (int col_idx = 0; col_idx < nshared; ++col_idx) {
+        const char *truth_val = truth_row->cells[tcol[col_idx]];
+        if (!truth_val || !truth_val[0]) continue;
         tot++;
-        if (strcmp(pr->cells[pcol[k]], tv) == 0) ok++;
+        if (strcmp(pred_row->cells[pcol[col_idx]], truth_val) == 0) ok++;
     }
     return tot > 0 ? (double)ok / (double)tot : 0.0;
 }
@@ -121,11 +126,11 @@ int main(int argc, char **argv) {
     }
 
     int pcol[MAX_COLS], tcol[MAX_COLS], nshared = 0;
-    for (int c = 0; c < pred.ncols; ++c) {
-        if (is_meta_col(pred.col_names[c])) continue;
+    for (int col_idx = 0; col_idx < pred.ncols; ++col_idx) {
+        if (is_meta_col(pred.col_names[col_idx])) continue;
         for (int j = 0; j < truth.ncols; ++j) {
-            if (strcmp(pred.col_names[c], truth.col_names[j]) == 0) {
-                pcol[nshared] = c; tcol[nshared] = j; nshared++;
+            if (strcmp(pred.col_names[col_idx], truth.col_names[j]) == 0) {
+                pcol[nshared] = col_idx; tcol[nshared] = j; nshared++;
                 break;
             }
         }
@@ -143,23 +148,23 @@ int main(int argc, char **argv) {
             }
         }
     } else {
-        double *sc = malloc((size_t)pred.nrows * (size_t)truth.nrows * sizeof(double));
-        if (!sc) { free(assign); csv_free(&truth); csv_free(&pred); return 2; }
+        double *scores = malloc((size_t)pred.nrows * (size_t)truth.nrows * sizeof(double));
+        if (!scores) { free(assign); csv_free(&truth); csv_free(&pred); return 2; }
         for (int i = 0; i < pred.nrows; ++i)
             for (int j = 0; j < truth.nrows; ++j)
-                sc[i * truth.nrows + j] = row_agree(&pred.rows[i], &truth.rows[j], pcol, tcol, nshared);
-        se_eval_hungarian_max(sc, (size_t)pred.nrows, (size_t)truth.nrows, assign, NULL);
-        free(sc);
+                scores[i * truth.nrows + j] = row_agree(&pred.rows[i], &truth.rows[j], pcol, tcol, nshared);
+        se_eval_hungarian_max(scores, (size_t)pred.nrows, (size_t)truth.nrows, assign, NULL);
+        free(scores);
     }
 
     int col_ok[MAX_COLS] = {0}, col_tot[MAX_COLS] = {0}, ok = 0, tot = 0;
     for (int i = 0; i < pred.nrows; ++i) {
         if (assign[i] < 0) continue;
-        for (int k = 0; k < nshared; ++k) {
-            const char *tv = truth.rows[assign[i]].cells[tcol[k]];
-            if (!tv || !tv[0]) continue;
-            col_tot[k]++; tot++;
-            if (strcmp(pred.rows[i].cells[pcol[k]], tv) == 0) { col_ok[k]++; ok++; }
+        for (int col_idx = 0; col_idx < nshared; ++col_idx) {
+            const char *truth_val = truth.rows[assign[i]].cells[tcol[col_idx]];
+            if (!truth_val || !truth_val[0]) continue;
+            col_tot[col_idx]++; tot++;
+            if (strcmp(pred.rows[i].cells[pcol[col_idx]], truth_val) == 0) { col_ok[col_idx]++; ok++; }
         }
     }
     double acc = tot > 0 ? (double)ok / (double)tot : 0.0;
@@ -167,19 +172,20 @@ int main(int argc, char **argv) {
            pred.nrows, nshared, acc * 100.0, ok, tot);
 
     if (out_md) {
-        FILE *fp = se_fopen_utf8(out_md, "wb");
-        if (fp) {
-            fprintf(fp, "# Ground-Truth Accuracy Report\n\n"
-                        "- **Forms evaluated:** %d\n- **Shared columns:** %d\n"
-                        "- **Overall exact-match:** **%.2f%% (%d/%d)**\n\n"
-                        "| Question | Exact-Match | Correct / Total |\n|---|---|---|\n",
+        FILE *file = se_fopen_utf8(out_md, "wb");
+        if (file) {
+            fprintf(file, "# Ground-Truth Accuracy Report\n\n"
+                          "- **Forms evaluated:** %d\n- **Shared columns:** %d\n"
+                          "- **Overall exact-match:** **%.2f%% (%d/%d)**\n\n"
+                          "| Question | Exact-Match | Correct / Total |\n|---|---|---|\n",
                     pred.nrows, nshared, acc * 100.0, ok, tot);
-            for (int k = 0; k < nshared; ++k) {
-                double p = col_tot[k] > 0 ? 100.0 * (double)col_ok[k] / (double)col_tot[k] : 0.0;
-                fprintf(fp, "| `%s` | %.1f%% | %d / %d |\n",
-                        pred.col_names[pcol[k]], p, col_ok[k], col_tot[k]);
+            for (int col_idx = 0; col_idx < nshared; ++col_idx) {
+                double pct = col_tot[col_idx] > 0
+                                 ? 100.0 * (double)col_ok[col_idx] / (double)col_tot[col_idx] : 0.0;
+                fprintf(file, "| `%s` | %.1f%% | %d / %d |\n",
+                        pred.col_names[pcol[col_idx]], pct, col_ok[col_idx], col_tot[col_idx]);
             }
-            fclose(fp);
+            fclose(file);
         }
     }
     free(assign);

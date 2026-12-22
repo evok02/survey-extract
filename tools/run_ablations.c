@@ -28,10 +28,10 @@ int main(int argc, char **argv) {
         {"Box snapping only (no deskew)", "--no-deskew"},
         {"Full general pipeline (deskew + box snapping)", ""}
     };
-    FILE *fp = se_fopen_utf8(out_md, "wb");
-    if (!fp) return 2;
-    fprintf(fp, "# SurveyExtract Ablation Results\n\n"
-                "| Configuration | Status | Accuracy Report |\n|---|---|---|\n");
+    FILE *file = se_fopen_utf8(out_md, "wb");
+    if (!file) return 2;
+    fprintf(file, "# SurveyExtract Ablation Results\n\n"
+                  "| Configuration | Status | Accuracy Report |\n|---|---|---|\n");
     for (int i = 0; i < 3; ++i) {
         char cmd[1024], pred[128], acc[128];
         snprintf(pred, sizeof(pred), "ablation_%d_pred.csv", i);
@@ -42,9 +42,9 @@ int main(int argc, char **argv) {
                  "--answers \"%s\" --predictions \"%s\" --out \"%s\" --min-accuracy 0.50",
                  bin_dir, tpl, i, pred, cfgs[i].flags, input_glob,
                  bin_dir, answers, pred, acc);
-        int rc = system(cmd);
-        fprintf(fp, "| %s | %s | `%s` |\n", cfgs[i].label, rc == 0 ? "ok" : "failed", acc);
+        int exit_code = system(cmd);
+        fprintf(file, "| %s | %s | `%s` |\n", cfgs[i].label, exit_code == 0 ? "ok" : "failed", acc);
     }
-    fclose(fp);
+    fclose(file);
     return 0;
 }

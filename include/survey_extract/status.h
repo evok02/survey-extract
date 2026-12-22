@@ -19,6 +19,6 @@ typedef enum {
     SE_EXIT_ALL_FAILED      = 3     
 } se_exit_code_t;
 
-const char *se_status_str(se_status_t st);
+const char *se_status_str(se_status_t status);
 
 #endif

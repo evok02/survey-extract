@@ -4,39 +4,39 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int cmp_y(const void *a, const void *b) {
-    return ((const se_rect_t *)a)->y - ((const se_rect_t *)b)->y; 
+static int cmp_y(const void *lhs, const void *rhs) {
+    return ((const se_rect_t *)lhs)->y - ((const se_rect_t *)rhs)->y; 
 }
-static int cmp_x(const void *a, const void *b) {
-    return ((const se_rect_t *)a)->x - ((const se_rect_t *)b)->x; 
+static int cmp_x(const void *lhs, const void *rhs) {
+    return ((const se_rect_t *)lhs)->x - ((const se_rect_t *)rhs)->x; 
 }
-static int cmp_int(const void *a, const void *b) {
-    return *(const int *)a - *(const int *)b; 
-}
-
-static int median_of(int *vals, size_t n) {
-    qsort(vals, n, sizeof(int), cmp_int);
-    return vals[n / 2];
+static int cmp_int(const void *lhs, const void *rhs) {
+    return *(const int *)lhs - *(const int *)rhs; 
 }
 
-static void emit_generic_q(FILE *fp, int *qnum, const se_rect_t *arr, size_t n) {
-    if (n == 0) return;
-    if (n == 1) {
-        fprintf(fp, "      - id: Q%d\n        type: multi_choice\n        options:\n", (*qnum)++);
-        fprintf(fp, "          - {value: \"1\", region: [%d, %d, %d, %d], kind: checkbox}\n",
-                arr[0].x, arr[0].y, arr[0].w, arr[0].h);
+static int median_of(int *vals, size_t count) {
+    qsort(vals, count, sizeof(int), cmp_int);
+    return vals[count / 2];
+}
+
+static void emit_generic_q(FILE *file, int *qnum, const se_rect_t *boxes, size_t count) {
+    if (count == 0) return;
+    if (count == 1) {
+        fprintf(file, "      - id: Q%d\n        type: multi_choice\n        options:\n", (*qnum)++);
+        fprintf(file, "          - {value: \"1\", region: [%d, %d, %d, %d], kind: checkbox}\n",
+                boxes[0].x, boxes[0].y, boxes[0].w, boxes[0].h);
         return;
     }
-    fprintf(fp, "      - id: Q%d\n        type: single_choice\n        options:\n", (*qnum)++);
-    for (size_t c = 0; c < n; ++c) {
-        fprintf(fp, "          - {value: \"opt_%zu\", region: [%d, %d, %d, %d], kind: checkbox}\n",
-                c + 1, arr[c].x, arr[c].y, arr[c].w, arr[c].h);
+    fprintf(file, "      - id: Q%d\n        type: single_choice\n        options:\n", (*qnum)++);
+    for (size_t col = 0; col < count; ++col) {
+        fprintf(file, "          - {value: \"opt_%zu\", region: [%d, %d, %d, %d], kind: checkbox}\n",
+                col + 1, boxes[col].x, boxes[col].y, boxes[col].w, boxes[col].h);
     }
 }
 
-static se_status_t emit_page_questions(FILE *fp, size_t page_idx, const se_box_list_t *boxes,
+static se_status_t emit_page_questions(FILE *file, size_t page_idx, const se_box_list_t *boxes,
                                        int img_w, int img_h, int *qnum) {
-    fprintf(fp, "  - index: %zu\n    size: [%d, %d]\n    questions:\n", page_idx, img_w, img_h);
+    fprintf(file, "  - index: %zu\n    size: [%d, %d]\n    questions:\n", page_idx, img_w, img_h);
     if (!boxes || boxes->count == 0) return SE_OK;
 
     se_rect_t *sorted = malloc(boxes->count * sizeof(se_rect_t));
@@ -56,31 +56,31 @@ static se_status_t emit_page_questions(FILE *fp, size_t page_idx, const se_box_l
         int row_w = sorted[i].w;
         int min_opt_gap = row_w > 0 ? row_w + row_w / 3 : 16;
         se_rect_t row[64];
-        size_t nr = 0;
-        for (size_t c = 0; c < cnt && nr < 64; ++c) {
-            if (nr == 0 || (sorted[i + c].x - row[nr - 1].x) >= min_opt_gap) {
-                row[nr++] = sorted[i + c];
+        size_t row_count = 0;
+        for (size_t col = 0; col < cnt && row_count < 64; ++col) {
+            if (row_count == 0 || (sorted[i + col].x - row[row_count - 1].x) >= min_opt_gap) {
+                row[row_count++] = sorted[i + col];
             }
         }
         int gaps[64];
-        size_t ng = 0;
-        for (size_t c = 1; c < nr; ++c) gaps[ng++] = row[c].x - row[c - 1].x;
+        size_t gap_count = 0;
+        for (size_t col = 1; col < row_count; ++col) gaps[gap_count++] = row[col].x - row[col - 1].x;
         int gutter = img_w;
-        if (ng >= 3) {
+        if (gap_count >= 3) {
             int gsorted[64];
-            memcpy(gsorted, gaps, ng * sizeof(int));
-            int med = median_of(gsorted, ng);
+            memcpy(gsorted, gaps, gap_count * sizeof(int));
+            int med = median_of(gsorted, gap_count);
             gutter = med * 16 / 10;
             if (gutter < img_w / 7) gutter = img_w / 7;
         }
         size_t start = 0;
-        for (size_t c = 1; c < nr; ++c) {
-            if (row[c].x - row[c - 1].x > gutter) {
-                emit_generic_q(fp, qnum, row + start, c - start);
-                start = c;
+        for (size_t col = 1; col < row_count; ++col) {
+            if (row[col].x - row[col - 1].x > gutter) {
+                emit_generic_q(file, qnum, row + start, col - start);
+                start = col;
             }
         }
-        emit_generic_q(fp, qnum, row + start, nr - start);
+        emit_generic_q(file, qnum, row + start, row_count - start);
         i = j;
     }
     free(sorted);
@@ -91,18 +91,19 @@ se_status_t se_layout_write_generic_yaml_pages(const char *path, const se_box_li
                                                const int *widths, const int *heights,
                                                size_t page_count) {
     if (!path || !pages || !widths || !heights || page_count == 0) return SE_ERR_INVALID_ARG;
-    FILE *fp = se_fopen_utf8(path, "wb");
-    if (!fp) return SE_ERR_IO;
-    fprintf(fp, "survey_id: auto_detected_v1\nlanguages: [deu, eng]\npages:\n");
+    FILE *file = se_fopen_utf8(path, "wb");
+    if (!file) return SE_ERR_IO;
+    fprintf(file, "survey_id: auto_detected_v1\nlanguages: [deu, eng]\npages:\n");
     int qnum = 1;
-    se_status_t st = SE_OK;
-    for (size_t p = 0; p < page_count; ++p) {
-        if (widths[p] <= 0 || heights[p] <= 0) { st = SE_ERR_INVALID_ARG; break; }
-        st = emit_page_questions(fp, p, &pages[p], widths[p], heights[p], &qnum);
-        if (st != SE_OK) break;
+    se_status_t status = SE_OK;
+    for (size_t page_idx = 0; page_idx < page_count; ++page_idx) {
+        if (widths[page_idx] <= 0 || heights[page_idx] <= 0) { status = SE_ERR_INVALID_ARG; break; }
+        status = emit_page_questions(file, page_idx, &pages[page_idx],
+                                     widths[page_idx], heights[page_idx], &qnum);
+        if (status != SE_OK) break;
     }
-    fclose(fp);
-    return st;
+    fclose(file);
+    return status;
 }
 
 se_status_t se_layout_write_generic_yaml(const char *path, const se_box_list_t *boxes,

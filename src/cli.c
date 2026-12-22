@@ -9,10 +9,10 @@
 #include <string.h>
 
 static void copy_str(char *dst, size_t cap, const char *src) {
-    size_t n = strlen(src);
-    if (n >= cap) n = cap - 1;
-    memcpy(dst, src, n);
-    dst[n] = '\0';
+    size_t len = strlen(src);
+    if (len >= cap) len = cap - 1;
+    memcpy(dst, src, len);
+    dst[len] = '\0';
 }
 
 static se_status_t parse_format(const char *val, unsigned int *mask, bool *seen) {
@@ -61,58 +61,58 @@ se_status_t se_cli_parse(int argc, char **argv, se_cli_args_t *out) {
     }
 
     for (int i = (out->cmd == SE_CMD_TEMPLATE_DETECT ? 3 : 2); i < argc; ++i) {
-        const char *a = argv[i];
-        if (strcmp(a, "--template") == 0 && i + 1 < argc)
+        const char *arg = argv[i];
+        if (strcmp(arg, "--template") == 0 && i + 1 < argc)
             copy_str(out->cfg.template_path, sizeof(out->cfg.template_path), argv[++i]);
-        else if (strcmp(a, "--out") == 0 && i + 1 < argc)
+        else if (strcmp(arg, "--out") == 0 && i + 1 < argc)
             copy_str(out->cfg.out_path, sizeof(out->cfg.out_path), argv[++i]);
-        else if (strcmp(a, "--review-dir") == 0 && i + 1 < argc)
+        else if (strcmp(arg, "--review-dir") == 0 && i + 1 < argc)
             copy_str(out->cfg.review_dir, sizeof(out->cfg.review_dir), argv[++i]);
-        else if (strcmp(a, "--config") == 0 && i + 1 < argc)
+        else if (strcmp(arg, "--config") == 0 && i + 1 < argc)
             copy_str(out->cfg.config_path, sizeof(out->cfg.config_path), argv[++i]);
-        else if (strcmp(a, "--lang") == 0 && i + 1 < argc)
+        else if (strcmp(arg, "--lang") == 0 && i + 1 < argc)
             copy_str(out->cfg.lang, sizeof(out->cfg.lang), argv[++i]);
-        else if (strcmp(a, "--format") == 0 && i + 1 < argc) {
+        else if (strcmp(arg, "--format") == 0 && i + 1 < argc) {
             if (parse_format(argv[++i], &out->cfg.formats, &seen_fmt) != SE_OK)
                 return SE_ERR_INVALID_ARG;
-        } else if (strcmp(a, "--dpi") == 0 && i + 1 < argc)
+        } else if (strcmp(arg, "--dpi") == 0 && i + 1 < argc)
             out->cfg.dpi = atoi(argv[++i]);
-        else if (strcmp(a, "--pages") == 0 && i + 1 < argc)
+        else if (strcmp(arg, "--pages") == 0 && i + 1 < argc)
             out->cfg.detect_pages = atoi(argv[++i]);
-        else if (strcmp(a, "--jobs") == 0 && i + 1 < argc)
+        else if (strcmp(arg, "--jobs") == 0 && i + 1 < argc)
             out->cfg.jobs = atoi(argv[++i]);
-        else if (strcmp(a, "--review-threshold") == 0 && i + 1 < argc)
+        else if (strcmp(arg, "--review-threshold") == 0 && i + 1 < argc)
             out->cfg.review_threshold = atof(argv[++i]);
-        else if (strcmp(a, "--report") == 0 && i + 1 < argc) {
-            const char *v = argv[++i];
-            if (strcmp(v, "none") == 0)
+        else if (strcmp(arg, "--report") == 0 && i + 1 < argc) {
+            const char *val = argv[++i];
+            if (strcmp(val, "none") == 0)
                 out->cfg.report = SE_REPORT_NONE;
-            else if (strcmp(v, "html") == 0)
+            else if (strcmp(val, "html") == 0)
                 out->cfg.report = SE_REPORT_HTML;
             else return SE_ERR_INVALID_ARG;
-        } else if (strcmp(a, "--no-deskew") == 0)
+        } else if (strcmp(arg, "--no-deskew") == 0)
             out->cfg.deskew = false;
-        else if (strcmp(a, "--no-register") == 0)
+        else if (strcmp(arg, "--no-register") == 0)
             out->cfg.use_register = false;
-        else if (strcmp(a, "--log-level") == 0 && i + 1 < argc) {
-            const char *v = argv[++i];
-            if (strcmp(v, "debug") == 0)
+        else if (strcmp(arg, "--log-level") == 0 && i + 1 < argc) {
+            const char *val = argv[++i];
+            if (strcmp(val, "debug") == 0)
                 out->cfg.log_level = SE_LOG_DEBUG;
-            else if (strcmp(v, "info") == 0)
+            else if (strcmp(val, "info") == 0)
                 out->cfg.log_level = SE_LOG_INFO;
-            else if (strcmp(v, "warn") == 0)
+            else if (strcmp(val, "warn") == 0)
                 out->cfg.log_level = SE_LOG_WARN;
-            else if (strcmp(v, "error") == 0)
+            else if (strcmp(val, "error") == 0)
                 out->cfg.log_level = SE_LOG_ERROR;
             else return SE_ERR_INVALID_ARG;
-        } else if (strcmp(a, "--overwrite") == 0)
+        } else if (strcmp(arg, "--overwrite") == 0)
             out->cfg.overwrite = true;
-        else if (strcmp(a, "--json-logs") == 0)
+        else if (strcmp(arg, "--json-logs") == 0)
             out->cfg.json_logs = true;
-        else if (a[0] == '-')
+        else if (arg[0] == '-')
             return SE_ERR_INVALID_ARG;
         else if (out->input_count < 128)
-            out->inputs[out->input_count++] = a;
+            out->inputs[out->input_count++] = arg;
     }
     if (se_config_validate(&out->cfg) != SE_OK)
         return SE_ERR_INVALID_ARG;
@@ -139,10 +139,10 @@ static se_exit_code_t run_inspect(const se_cli_args_t *args) {
     }
     for (size_t i = 0; i < files.count; ++i) {
         se_doc_info_t info;
-        se_status_t st = se_ingest_probe(files.items[i], &info);
-        if (st != SE_OK) {
+        se_status_t status = se_ingest_probe(files.items[i], &info);
+        if (status != SE_OK) {
             fail++;
-            fprintf(stderr, "error: %s: %s\n", files.items[i], se_status_str(st));
+            fprintf(stderr, "error: %s: %s\n", files.items[i], se_status_str(status));
             continue;
         }
         se_doc_kind_t kind = se_classify_document(files.items[i], &info);
@@ -172,14 +172,14 @@ typedef struct {
     se_form_result_t *slots;
 } run_job_ctx_t;
 
-static void run_form_worker(size_t i, void *vctx) {
-    run_job_ctx_t *c = (run_job_ctx_t *)vctx;
-    const se_form_job_t *job = &c->jobs->items[i];
+static void run_form_worker(size_t idx, void *vctx) {
+    run_job_ctx_t *ctx = (run_job_ctx_t *)vctx;
+    const se_form_job_t *job = &ctx->jobs->items[idx];
     if (job->kind == SE_DOC_BORN_DIGITAL) {
-        se_extract_born_digital(job->path, c->tpl, c->args->cfg.review_threshold, &c->slots[i]);
+        se_extract_born_digital(job->path, ctx->tpl, ctx->args->cfg.review_threshold, &ctx->slots[idx]);
     } else if (job->kind == SE_DOC_SCANNED_PDF || job->kind == SE_DOC_PHOTO_IMAGE) {
-        se_extract_scanned_form_pages(job->path, job->kind, c->tpl, &c->args->cfg,
-                                      job->page_indices, job->respondent_id, &c->slots[i]);
+        se_extract_scanned_form_pages(job->path, job->kind, ctx->tpl, &ctx->args->cfg,
+                                      job->page_indices, job->respondent_id, &ctx->slots[idx]);
     }
 }
 
@@ -271,9 +271,9 @@ static se_exit_code_t run_pipeline(const se_cli_args_t *args) {
 }
 
 static bool template_has_qid(const se_template_t *tpl, const char *qid) {
-    for (size_t p = 0; p < tpl->page_count; ++p) {
-        for (size_t q = 0; q < tpl->pages[p].question_count; ++q) {
-            if (strcmp(tpl->pages[p].questions[q].id, qid) == 0)
+    for (size_t page_idx = 0; page_idx < tpl->page_count; ++page_idx) {
+        for (size_t q_idx = 0; q_idx < tpl->pages[page_idx].question_count; ++q_idx) {
+            if (strcmp(tpl->pages[page_idx].questions[q_idx].id, qid) == 0)
                 return true;
         }
     }
@@ -284,23 +284,23 @@ static se_exit_code_t run_validate(const se_cli_args_t *args) {
     se_template_t tpl;
     if (se_template_load_yaml(args->cfg.template_path, &tpl) != SE_OK)
         return SE_EXIT_FATAL;
-    FILE *fp = se_fopen_utf8(args->inputs[0], "rb");
-    if (!fp) {
+    FILE *file = se_fopen_utf8(args->inputs[0], "rb");
+    if (!file) {
         se_template_free(&tpl);
         return SE_EXIT_FATAL;
     }
-    fseek(fp, 0, SEEK_END);
-    long sz = ftell(fp);
-    fseek(fp, 0, SEEK_SET);
-    char *buf = sz > 0 ? malloc((size_t)sz + 1) : NULL;
-    if (!buf || fread(buf, 1, (size_t)sz, fp) != (size_t)sz) {
+    fseek(file, 0, SEEK_END);
+    long file_size = ftell(file);
+    fseek(file, 0, SEEK_SET);
+    char *buf = file_size > 0 ? malloc((size_t)file_size + 1) : NULL;
+    if (!buf || fread(buf, 1, (size_t)file_size, file) != (size_t)file_size) {
         free(buf);
-        fclose(fp);
+        fclose(file);
         se_template_free(&tpl);
         return SE_EXIT_FATAL;
     }
-    buf[sz] = '\0';
-    fclose(fp);
+    buf[file_size] = '\0';
+    fclose(file);
 
     cJSON *root = cJSON_Parse(buf);
     free(buf);
@@ -317,12 +317,12 @@ static se_exit_code_t run_validate(const se_cli_args_t *args) {
             valid = false;
             break; 
         }
-        const cJSON *a = NULL;
-        cJSON_ArrayForEach(a, answers) {
-            const cJSON *qid = cJSON_GetObjectItemCaseSensitive(a, "question_id");
-            const cJSON *raw = cJSON_GetObjectItemCaseSensitive(a, "raw");
-            const cJSON *conf = cJSON_GetObjectItemCaseSensitive(a, "confidence");
-            const cJSON *prov = cJSON_GetObjectItemCaseSensitive(a, "provenance");
+        const cJSON *answer = NULL;
+        cJSON_ArrayForEach(answer, answers) {
+            const cJSON *qid = cJSON_GetObjectItemCaseSensitive(answer, "question_id");
+            const cJSON *raw = cJSON_GetObjectItemCaseSensitive(answer, "raw");
+            const cJSON *conf = cJSON_GetObjectItemCaseSensitive(answer, "confidence");
+            const cJSON *prov = cJSON_GetObjectItemCaseSensitive(answer, "provenance");
             const cJSON *meth = prov ? cJSON_GetObjectItemCaseSensitive(prov, "method") : NULL;
             if (!cJSON_IsString(qid) || !template_has_qid(&tpl, qid->valuestring) ||
                 !cJSON_IsString(raw) || !raw->valuestring[0] || !cJSON_IsNumber(conf) ||
@@ -362,44 +362,44 @@ se_exit_code_t se_cli_execute(const se_cli_args_t *args) {
         se_doc_info_t info;
         if (se_ingest_probe(args->inputs[0], &info) != SE_OK || info.page_count <= 0)
             return SE_EXIT_ALL_FAILED;
-        int np = args->cfg.detect_pages;
-        if (np <= 0) np = (info.page_count <= 4) ? info.page_count : 1;
-        if (np > info.page_count)
-            np = info.page_count;
+        int num_pages = args->cfg.detect_pages;
+        if (num_pages <= 0) num_pages = (info.page_count <= 4) ? info.page_count : 1;
+        if (num_pages > info.page_count)
+            num_pages = info.page_count;
         if (args->cfg.detect_pages <= 0 && info.page_count > 4) {
             fprintf(stderr, "note: %s has %d pages; scanning page 1 (pass --pages N for multi-page templates)\n",
                     args->inputs[0], info.page_count);
         }
-        se_box_list_t *pages = calloc((size_t)np, sizeof(se_box_list_t));
-        int *ws = calloc((size_t)np, sizeof(int));
-        int *hs = calloc((size_t)np, sizeof(int));
-        if (!pages || !ws || !hs) {
+        se_box_list_t *pages = calloc((size_t)num_pages, sizeof(se_box_list_t));
+        int *widths = calloc((size_t)num_pages, sizeof(int));
+        int *heights = calloc((size_t)num_pages, sizeof(int));
+        if (!pages || !widths || !heights) {
             free(pages);
-            free(ws);
-            free(hs);
+            free(widths);
+            free(heights);
             return SE_EXIT_FATAL;
         }
-        se_status_t st = SE_OK;
-        for (int p = 0; p < np; ++p) {
+        se_status_t status = SE_OK;
+        for (int page_idx = 0; page_idx < num_pages; ++page_idx) {
             se_image_t img = {0};
-            st = se_ingest_render_page(args->inputs[0], p, args->cfg.dpi, &img);
-            if (st == SE_OK) {
-                ws[p] = img.width;
-                hs[p] = img.height;
-                st = se_layout_detect_checkboxes(&img, &pages[p]);
+            status = se_ingest_render_page(args->inputs[0], page_idx, args->cfg.dpi, &img);
+            if (status == SE_OK) {
+                widths[page_idx] = img.width;
+                heights[page_idx] = img.height;
+                status = se_layout_detect_checkboxes(&img, &pages[page_idx]);
             }
             se_image_free(&img);
-            if (st != SE_OK) break;
+            if (status != SE_OK) break;
         }
-        if (st == SE_OK) {
-            st = se_layout_write_generic_yaml_pages(args->cfg.out_path, pages, ws, hs, (size_t)np);
+        if (status == SE_OK) {
+            status = se_layout_write_generic_yaml_pages(args->cfg.out_path, pages, widths, heights, (size_t)num_pages);
         }
-        for (int p = 0; p < np; ++p)
-            se_box_list_free(&pages[p]);
+        for (int page_idx = 0; page_idx < num_pages; ++page_idx)
+            se_box_list_free(&pages[page_idx]);
         free(pages);
-        free(ws);
-        free(hs);
-        return st == SE_OK ? SE_EXIT_OK : SE_EXIT_ALL_FAILED;
+        free(widths);
+        free(heights);
+        return status == SE_OK ? SE_EXIT_OK : SE_EXIT_ALL_FAILED;
     }
     return SE_EXIT_FATAL;
 }

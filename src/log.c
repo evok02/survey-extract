@@ -31,10 +31,10 @@ void se_log_emit(se_log_level_t level, const char *stage, const char *fmt, ...) 
     if (g_json_mode) {
         fprintf(stderr, "{\"level\":\"%s\",\"stage\":\"%s\",\"msg\":\"",
                 level_name(level), stage ? stage : "core");
-        for (const char *p = msg; *p; ++p) {
-            if (*p == '"' || *p == '\\') fputc('\\', stderr);
-            if (*p == '\n' || *p == '\r') fputc(' ', stderr);
-            else fputc(*p, stderr);
+        for (const char *cursor = msg; *cursor; ++cursor) {
+            if (*cursor == '"' || *cursor == '\\') fputc('\\', stderr);
+            if (*cursor == '\n' || *cursor == '\r') fputc(' ', stderr);
+            else fputc(*cursor, stderr);
         }
         fputs("\"}\n", stderr);
     } else {

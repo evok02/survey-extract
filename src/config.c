@@ -5,8 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-const char *se_status_str(se_status_t st) {
-    switch (st) {
+const char *se_status_str(se_status_t status) {
+    switch (status) {
     case SE_OK: return "ok";
     case SE_ERR_INVALID_ARG: return "invalid argument";
     case SE_ERR_IO: return "i/o error";
@@ -39,48 +39,48 @@ void se_config_init_defaults(se_config_t *cfg) {
     cfg->json_logs = false;
 }
 
-static char *trim_ws(char *s) {
-    while (*s && isspace((unsigned char)*s)) s++;
-    size_t n = strlen(s);
-    while (n > 0 && isspace((unsigned char)s[n - 1])) s[--n] = '\0';
-    if (n >= 2 && ((s[0] == '"' && s[n - 1] == '"') || (s[0] == '\'' && s[n - 1] == '\''))) {
-        s[n - 1] = '\0';
-        s++;
+static char *trim_ws(char *str) {
+    while (*str && isspace((unsigned char)*str)) str++;
+    size_t len = strlen(str);
+    while (len > 0 && isspace((unsigned char)str[len - 1])) str[--len] = '\0';
+    if (len >= 2 && ((str[0] == '"' && str[len - 1] == '"') || (str[0] == '\'' && str[len - 1] == '\''))) {
+        str[len - 1] = '\0';
+        str++;
     }
-    return s;
+    return str;
 }
 
 se_status_t se_config_load_file(const char *path, se_config_t *cfg) {
     if (!path || !cfg) return SE_ERR_INVALID_ARG;
-    FILE *fp = se_fopen_utf8(path, "rb");
-    if (!fp) return SE_ERR_IO;
+    FILE *file = se_fopen_utf8(path, "rb");
+    if (!file) return SE_ERR_IO;
     char line[512];
-    while (fgets(line, sizeof(line), fp)) {
-        char *p = trim_ws(line);
-        if (!*p || *p == '#') continue;
-        char *sep = strpbrk(p, "=:");
+    while (fgets(line, sizeof(line), file)) {
+        char *trimmed = trim_ws(line);
+        if (!*trimmed || *trimmed == '#') continue;
+        char *sep = strpbrk(trimmed, "=:");
         if (!sep) continue;
         *sep = '\0';
-        char *k = trim_ws(p);
-        char *v = trim_ws(sep + 1);
-        if (strcmp(k, "lang") == 0) 
-            snprintf(cfg->lang, sizeof(cfg->lang), "%s", v);
-        else if (strcmp(k, "template") == 0)
-            snprintf(cfg->template_path, sizeof(cfg->template_path), "%s", v);
-        else if (strcmp(k, "out") == 0)
-            snprintf(cfg->out_path, sizeof(cfg->out_path), "%s", v);
-        else if (strcmp(k, "dpi") == 0)
-            cfg->dpi = atoi(v);
-        else if (strcmp(k, "jobs") == 0)
-            cfg->jobs = atoi(v);
-        else if (strcmp(k, "review_threshold") == 0)
-            cfg->review_threshold = atof(v);
-        else if (strcmp(k, "deskew") == 0)
-            cfg->deskew = (strcmp(v, "true") == 0 || strcmp(v, "1") == 0);
-        else if (strcmp(k, "report") == 0)
-            cfg->report = (strcmp(v, "none") == 0) ? SE_REPORT_NONE : SE_REPORT_HTML;
+        char *key = trim_ws(trimmed);
+        char *val = trim_ws(sep + 1);
+        if (strcmp(key, "lang") == 0) 
+            snprintf(cfg->lang, sizeof(cfg->lang), "%s", val);
+        else if (strcmp(key, "template") == 0)
+            snprintf(cfg->template_path, sizeof(cfg->template_path), "%s", val);
+        else if (strcmp(key, "out") == 0)
+            snprintf(cfg->out_path, sizeof(cfg->out_path), "%s", val);
+        else if (strcmp(key, "dpi") == 0)
+            cfg->dpi = atoi(val);
+        else if (strcmp(key, "jobs") == 0)
+            cfg->jobs = atoi(val);
+        else if (strcmp(key, "review_threshold") == 0)
+            cfg->review_threshold = atof(val);
+        else if (strcmp(key, "deskew") == 0)
+            cfg->deskew = (strcmp(val, "true") == 0 || strcmp(val, "1") == 0);
+        else if (strcmp(key, "report") == 0)
+            cfg->report = (strcmp(val, "none") == 0) ? SE_REPORT_NONE : SE_REPORT_HTML;
     }
-    fclose(fp);
+    fclose(file);
     return se_config_validate(cfg);
 }
 

@@ -2,15 +2,15 @@
 #include <ctype.h>
 #include <string.h>
 
-static bool ends_with_ci(const char *s, const char *suffix) {
-    if (!s || !suffix)
+static bool ends_with_ci(const char *str, const char *suffix) {
+    if (!str || !suffix)
         return false;
-    size_t ls = strlen(s), lf = strlen(suffix);
-    if (ls < lf)
+    size_t str_len = strlen(str), suffix_len = strlen(suffix);
+    if (str_len < suffix_len)
         return false;
-    const char *p = s + ls - lf;
-    for (size_t i = 0; i < lf; ++i) {
-        if (tolower((unsigned char)p[i]) != tolower((unsigned char)suffix[i]))
+    const char *tail = str + str_len - suffix_len;
+    for (size_t i = 0; i < suffix_len; ++i) {
+        if (tolower((unsigned char)tail[i]) != tolower((unsigned char)suffix[i]))
             return false;
     }
     return true;

@@ -9,22 +9,22 @@
 #endif
 
 static bool has_pdf_ext(const char *path) {
-    size_t n = path ? strlen(path) : 0;
-    if (n < 4) return false;
-    const char *e = path + n - 4;
-    return e[0] == '.' && tolower((unsigned char)e[1]) == 'p' &&
-           tolower((unsigned char)e[2]) == 'd' && tolower((unsigned char)e[3]) == 'f';
+    size_t len = path ? strlen(path) : 0;
+    if (len < 4) return false;
+    const char *ext = path + len - 4;
+    return ext[0] == '.' && tolower((unsigned char)ext[1]) == 'p' &&
+           tolower((unsigned char)ext[2]) == 'd' && tolower((unsigned char)ext[3]) == 'f';
 }
 
-se_status_t se_image_alloc(se_image_t *img, int w, int h, int channels) {
-    if (!img || w <= 0 || h <= 0 || (channels != 1 && channels != 3 && channels != 4)) {
+se_status_t se_image_alloc(se_image_t *img, int width, int height, int channels) {
+    if (!img || width <= 0 || height <= 0 || (channels != 1 && channels != 3 && channels != 4)) {
         return SE_ERR_INVALID_ARG;
     }
-    img->width = w;
-    img->height = h;
+    img->width = width;
+    img->height = height;
     img->channels = channels;
-    img->stride = w * channels;
-    img->data = calloc((size_t)img->stride * (size_t)h, 1);
+    img->stride = width * channels;
+    img->data = calloc((size_t)img->stride * (size_t)height, 1);
     return img->data ? SE_OK : SE_ERR_NOMEM;
 }
 
@@ -49,38 +49,38 @@ se_status_t se_ingest_probe(const char *path, se_doc_info_t *out) {
     fz_context *ctx = fz_new_context(NULL, NULL, FZ_STORE_DEFAULT);
     if (!ctx) return SE_ERR_NOMEM;
     fz_document *doc = NULL;
-    se_status_t st = SE_OK;
+    se_status_t status = SE_OK;
     fz_var(doc);
-    fz_var(st);
+    fz_var(status);
     fz_try(ctx) {
         fz_register_document_handlers(ctx);
         doc = fz_open_document(ctx, path);
-        int np = fz_count_pages(ctx, doc);
-        out->page_count = np;
+        int num_pages = fz_count_pages(ctx, doc);
+        out->page_count = num_pages;
         out->dpi = 72;
-        int check = np < 3 ? np : 3;
+        int check = num_pages < 3 ? num_pages : 3;
         pdf_document *pdoc = pdf_document_from_fz_document(ctx, doc);
         for (int i = 0; i < check; ++i) {
-            fz_stext_page *tp = fz_new_stext_page_from_page_number(ctx, doc, i, NULL);
-            for (fz_stext_block *b = tp->first_block; b && !out->has_text_layer; b = b->next) {
-                if (b->type == FZ_STEXT_BLOCK_TEXT && b->u.t.first_line != NULL) {
+            fz_stext_page *text_page = fz_new_stext_page_from_page_number(ctx, doc, i, NULL);
+            for (fz_stext_block *blk = text_page->first_block; blk && !out->has_text_layer; blk = blk->next) {
+                if (blk->type == FZ_STEXT_BLOCK_TEXT && blk->u.t.first_line != NULL) {
                     out->has_text_layer = true;
                 }
             }
-            fz_drop_stext_page(ctx, tp);
+            fz_drop_stext_page(ctx, text_page);
             if (pdoc && !out->has_acroform) {
-                pdf_page *pp = pdf_load_page(ctx, pdoc, i);
-                if (pdf_first_widget(ctx, pp) != NULL)
+                pdf_page *pdf_pg = pdf_load_page(ctx, pdoc, i);
+                if (pdf_first_widget(ctx, pdf_pg) != NULL)
                     out->has_acroform = true;
-                fz_drop_page(ctx, &pp->super);
+                fz_drop_page(ctx, &pdf_pg->super);
             }
         }
     } fz_catch(ctx) {
-        st = SE_ERR_PARSE;
+        status = SE_ERR_PARSE;
     }
     if (doc) fz_drop_document(ctx, doc);
     fz_drop_context(ctx);
-    return st;
+    return status;
 #else
     return SE_ERR_NOT_IMPLEMENTED;
 #endif
@@ -97,30 +97,30 @@ se_status_t se_ingest_render_page(const char *path, int page_idx, int dpi, se_im
     if (!ctx) return SE_ERR_NOMEM;
     fz_document *doc = NULL;
     fz_pixmap *pix = NULL;
-    se_status_t st = SE_OK;
+    se_status_t status = SE_OK;
     fz_var(doc);
     fz_var(pix);
-    fz_var(st);
+    fz_var(status);
     fz_try(ctx) {
         fz_register_document_handlers(ctx);
         doc = fz_open_document(ctx, path);
         float zoom = (float)dpi / 72.0f;
         pix = fz_new_pixmap_from_page_number(ctx, doc, page_idx, fz_scale(zoom, zoom),
                                              fz_device_rgb(ctx), 0);
-        st = se_image_alloc(out, pix->w, pix->h, 3);
-        if (st == SE_OK) {
-            for (int y = 0; y < pix->h; ++y) {
-                memcpy(out->data + y * out->stride,
-                       pix->samples + (size_t)y * (size_t)pix->stride, (size_t)pix->w * 3);
+        status = se_image_alloc(out, pix->w, pix->h, 3);
+        if (status == SE_OK) {
+            for (int pos_y = 0; pos_y < pix->h; ++pos_y) {
+                memcpy(out->data + pos_y * out->stride,
+                       pix->samples + (size_t)pos_y * (size_t)pix->stride, (size_t)pix->w * 3);
             }
         }
     } fz_catch(ctx) {
-        st = SE_ERR_PARSE;
+        status = SE_ERR_PARSE;
     }
     if (pix) fz_drop_pixmap(ctx, pix);
     if (doc) fz_drop_document(ctx, doc);
     fz_drop_context(ctx);
-    return st;
+    return status;
 #else
     return SE_ERR_NOT_IMPLEMENTED;
 #endif

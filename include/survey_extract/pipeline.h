@@ -26,7 +26,7 @@ typedef struct {
 } se_omr_score_t;
 
 /* Image lifecycle */
-se_status_t se_image_alloc(se_image_t *img, int w, int h, int channels);
+se_status_t se_image_alloc(se_image_t *img, int width, int height, int channels);
 void se_image_free(se_image_t *img);
 se_status_t se_image_load_file(const char *path, se_image_t *out);
 se_status_t se_image_save_png(const char *path, const se_image_t *img);
@@ -102,11 +102,11 @@ se_status_t se_omr_score_box(const se_image_t *img, se_rect_t box, se_omr_score_
 uint8_t se_omr_estimate_page_bg(const se_image_t *img);
 se_status_t se_omr_score_box_adaptive(const se_image_t *img, se_rect_t box,
                                       uint8_t bg_luma, se_omr_score_t *out);
-se_status_t se_interpret_single_choice(const se_image_t *img, const se_question_def_t *q,
+se_status_t se_interpret_single_choice(const se_image_t *img, const se_question_def_t *question,
                                        double threshold, se_answer_record_t *out);
-se_status_t se_interpret_multi_choice(const se_image_t *img, const se_question_def_t *q,
+se_status_t se_interpret_multi_choice(const se_image_t *img, const se_question_def_t *question,
                                       double threshold, se_answer_record_t *out);
-se_status_t se_interpret_open_text(const se_image_t *img, const se_question_def_t *q,
+se_status_t se_interpret_open_text(const se_image_t *img, const se_question_def_t *question,
                                    const char *review_dir, const char *respondent_id,
                                    se_answer_record_t *out);
 se_status_t se_ocr_region(const se_image_t *img, se_rect_t roi, const char *lang,
@@ -114,14 +114,14 @@ se_status_t se_ocr_region(const se_image_t *img, se_rect_t roi, const char *lang
 bool se_ocr_resolve_tessdata(const char *override_dir, char *out, size_t cap);
 
 /* Review & export */
-se_status_t se_export_csv(const char *path, const se_form_result_t *forms, size_t n);
-se_status_t se_export_json(const char *path, const se_form_result_t *forms, size_t n);
-se_status_t se_export_xlsx(const char *path, const se_form_result_t *forms, size_t n);
+se_status_t se_export_csv(const char *path, const se_form_result_t *forms, size_t form_count);
+se_status_t se_export_json(const char *path, const se_form_result_t *forms, size_t form_count);
+se_status_t se_export_xlsx(const char *path, const se_form_result_t *forms, size_t form_count);
 se_status_t se_review_save_crop(const se_image_t *img, se_rect_t roi, const char *review_dir,
                                 const char *respondent_id, const char *qid,
                                 char *rel_path_out, size_t cap);
-se_status_t se_review_write_sidecar(const char *path, const se_form_result_t *forms, size_t n);
-se_status_t se_review_write_html(const char *path, const se_form_result_t *forms, size_t n);
-se_status_t se_review_write_md(const char *path, const se_form_result_t *forms, size_t n);
+se_status_t se_review_write_sidecar(const char *path, const se_form_result_t *forms, size_t form_count);
+se_status_t se_review_write_html(const char *path, const se_form_result_t *forms, size_t form_count);
+se_status_t se_review_write_md(const char *path, const se_form_result_t *forms, size_t form_count);
 
 #endif

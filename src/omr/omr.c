@@ -2,10 +2,10 @@
 #include <math.h>
 #include <string.h>
 
-static uint8_t sample_luma(const se_image_t *img, int x, int y) {
-    const uint8_t *p = img->data + y * img->stride + x * img->channels;
-    if (img->channels == 1) return p[0];
-    return (uint8_t)((77 * p[0] + 150 * p[1] + 29 * p[2]) >> 8);
+static uint8_t sample_luma(const se_image_t *img, int pos_x, int pos_y) {
+    const uint8_t *pixel = img->data + pos_y * img->stride + pos_x * img->channels;
+    if (img->channels == 1) return pixel[0];
+    return (uint8_t)((77 * pixel[0] + 150 * pixel[1] + 29 * pixel[2]) >> 8);
 }
 
 /* Sweeps 7 shallow angles across the middle of box to detect lines crossing past both sides. */
@@ -16,22 +16,22 @@ static bool detect_strikethrough(const se_image_t *img, se_rect_t box) {
     int x_end = box.x + box.w + ext;
     int y_lo = box.y + box.h / 4;
     int y_hi = box.y + (box.h * 3) / 4;
-    double cx = box.x + 0.5 * box.w;
+    double center_x = box.x + 0.5 * box.w;
     static const double k_slopes[7] = {-0.26, -0.17, -0.09, 0.0, 0.09, 0.17, 0.26};
 
-    for (int si = 0; si < 7; ++si) {
-        double m = k_slopes[si];
-        for (int yc = y_lo; yc <= y_hi; ++yc) {
+    for (int slope_idx = 0; slope_idx < 7; ++slope_idx) {
+        double slope = k_slopes[slope_idx];
+        for (int y_center = y_lo; y_center <= y_hi; ++y_center) {
             int hits_in = 0, tot_in = 0;
             int hits_out = 0, tot_out = 0;
-            for (int x = x_start; x < x_end; ++x) {
-                int y = yc + (int)floor((x - cx) * m + 0.5);
-                if (x < 0 || x >= img->width || y < 0 || y >= img->height) continue;
-                bool dark = sample_luma(img, x, y) < 180;
-                if (x >= box.x + 2 && x < box.x + box.w - 2) {
+            for (int pos_x = x_start; pos_x < x_end; ++pos_x) {
+                int pos_y = y_center + (int)floor((pos_x - center_x) * slope + 0.5);
+                if (pos_x < 0 || pos_x >= img->width || pos_y < 0 || pos_y >= img->height) continue;
+                bool dark = sample_luma(img, pos_x, pos_y) < 180;
+                if (pos_x >= box.x + 2 && pos_x < box.x + box.w - 2) {
                     tot_in++;
                     if (dark) hits_in++;
-                } else if (x < box.x - 1 || x >= box.x + box.w + 1) {
+                } else if (pos_x < box.x - 1 || pos_x >= box.x + box.w + 1) {
                     tot_out++;
                     if (dark) hits_out++;
                 }
@@ -50,10 +50,10 @@ static bool detect_strikethrough(const se_image_t *img, se_rect_t box) {
 uint8_t se_omr_estimate_page_bg(const se_image_t *img) {
     if (!img || !img->data) return 245;
     size_t hist[256] = {0}, total = 0;
-    int sy = img->height > 400 ? 4 : 1, sx = img->width > 400 ? 4 : 1;
-    for (int y = 0; y < img->height; y += sy) {
-        for (int x = 0; x < img->width; x += sx) {
-            hist[sample_luma(img, x, y)]++;
+    int step_y = img->height > 400 ? 4 : 1, step_x = img->width > 400 ? 4 : 1;
+    for (int pos_y = 0; pos_y < img->height; pos_y += step_y) {
+        for (int pos_x = 0; pos_x < img->width; pos_x += step_x) {
+            hist[sample_luma(img, pos_x, pos_y)]++;
             total++;
         }
     }
@@ -76,13 +76,13 @@ se_status_t se_omr_score_box_adaptive(const se_image_t *img, se_rect_t box,
     if (inset < 2) inset = 2;
     if (inset * 2 >= min_dim) inset = min_dim / 4;
 
-    int x0 = box.x + inset, y0 = box.y + inset;
-    int x1 = box.x + box.w - inset, y1 = box.y + box.h - inset;
-    if (x0 < 0) x0 = 0;
-    if (y0 < 0) y0 = 0;
-    if (x1 > img->width) x1 = img->width;
-    if (y1 > img->height) y1 = img->height;
-    if (x1 <= x0 || y1 <= y0) return SE_ERR_INVALID_ARG;
+    int min_x = box.x + inset, min_y = box.y + inset;
+    int max_x = box.x + box.w - inset, max_y = box.y + box.h - inset;
+    if (min_x < 0) min_x = 0;
+    if (min_y < 0) min_y = 0;
+    if (max_x > img->width) max_x = img->width;
+    if (max_y > img->height) max_y = img->height;
+    if (max_x <= min_x || max_y <= min_y) return SE_ERR_INVALID_ARG;
 
     int thr = (int)bg_luma - 45;
     if (thr < 140) thr = 140;
@@ -90,14 +90,15 @@ se_status_t se_omr_score_box_adaptive(const se_image_t *img, se_rect_t box,
 
     size_t dark = 0, total = 0;
     double ink_sum = 0.0;
-    for (int y = y0; y < y1; ++y) {
-        for (int x = x0; x < x1; ++x) {
-            uint8_t lum = sample_luma(img, x, y);
+    for (int pos_y = min_y; pos_y < max_y; ++pos_y) {
+        for (int pos_x = min_x; pos_x < max_x; ++pos_x) {
+            uint8_t lum = sample_luma(img, pos_x, pos_y);
             total++;
             if ((int)lum < thr) {
                 dark++;
-                double d = (double)(bg_luma > lum ? bg_luma - lum : 0) / (double)(bg_luma > 0 ? bg_luma : 1);
-                ink_sum += d;
+                double delta = (double)(bg_luma > lum ? bg_luma - lum : 0)
+                               / (double)(bg_luma > 0 ? bg_luma : 1);
+                ink_sum += delta;
             }
         }
     }

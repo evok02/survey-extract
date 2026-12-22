@@ -11,11 +11,11 @@ static void trim_copy(const char *src, char *dst, size_t cap) {
     if (!dst || cap == 0) return;
     if (!src) { dst[0] = '\0'; return; }
     while (*src && isspace((unsigned char)*src)) src++;
-    size_t n = strlen(src);
-    while (n > 0 && isspace((unsigned char)src[n - 1])) n--;
-    if (n >= cap) n = cap - 1;
-    memcpy(dst, src, n);
-    dst[n] = '\0';
+    size_t len = strlen(src);
+    while (len > 0 && isspace((unsigned char)src[len - 1])) len--;
+    if (len >= cap) len = cap - 1;
+    memcpy(dst, src, len);
+    dst[len] = '\0';
 }
 
 bool se_ocr_resolve_tessdata(const char *override_dir, char *out, size_t cap) {
@@ -28,10 +28,10 @@ bool se_ocr_resolve_tessdata(const char *override_dir, char *out, size_t cap) {
     out[0] = '\0';
     for (size_t i = 0; i < 6; ++i) {
         if (candidates[i] && candidates[i][0] && se_path_is_dir(candidates[i])) {
-            size_t n = strlen(candidates[i]);
-            if (n >= cap) n = cap - 1;
-            memcpy(out, candidates[i], n);
-            out[n] = '\0';
+            size_t len = strlen(candidates[i]);
+            if (len >= cap) len = cap - 1;
+            memcpy(out, candidates[i], len);
+            out[len] = '\0';
             return true;
         }
     }
@@ -48,18 +48,19 @@ se_status_t se_ocr_region(const se_image_t *img, se_rect_t roi, const char *lang
     se_image_t crop = {0};
     const se_image_t *target = img;
     if (roi.w > 0 && roi.h > 0) {
-        se_status_t st = se_image_crop(img, roi, &crop);
-        if (st != SE_OK) return st;
+        se_status_t status = se_image_crop(img, roi, &crop);
+        if (status != SE_OK) return status;
         target = &crop;
     }
 
     TessBaseAPI *api = TessBaseAPICreate();
     if (!api) { se_image_free(&crop); return SE_ERR_NOMEM; }
 
-    char dp_buf[512];
-    const char *dp = se_ocr_resolve_tessdata(NULL, dp_buf, sizeof(dp_buf)) ? dp_buf : NULL;
+    char tessdata_buf[512];
+    const char *tessdata_path = se_ocr_resolve_tessdata(NULL, tessdata_buf, sizeof(tessdata_buf))
+                                    ? tessdata_buf : NULL;
     const char *use_lang = (lang && lang[0]) ? lang : "deu+eng";
-    if (TessBaseAPIInit3(api, dp, use_lang) != 0) {
+    if (TessBaseAPIInit3(api, tessdata_path, use_lang) != 0) {
         TessBaseAPIDelete(api);
         se_image_free(&crop);
         return SE_ERR_UNSUPPORTED;
@@ -74,8 +75,8 @@ se_status_t se_ocr_region(const se_image_t *img, se_rect_t roi, const char *lang
         TessDeleteText(raw);
     }
     if (conf_out) {
-        double c = (double)mean_conf / 100.0;
-        *conf_out = c < 0.0 ? 0.0 : (c > 1.0 ? 1.0 : c);
+        double conf = (double)mean_conf / 100.0;
+        *conf_out = conf < 0.0 ? 0.0 : (conf > 1.0 ? 1.0 : conf);
     }
     TessBaseAPIDelete(api);
     se_image_free(&crop);

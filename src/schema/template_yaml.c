@@ -11,85 +11,85 @@ static void copy_str(char *dst, size_t cap, const char *src) {
     if (!src) {
         dst[0] = '\0'; return;
     }
-    size_t n = strlen(src);
+    size_t len = strlen(src);
 
-    if (n >= cap) 
-        n = cap - 1;
-    memcpy(dst, src, n);
-    dst[n] = '\0';
+    if (len >= cap)
+        len = cap - 1;
+    memcpy(dst, src, len);
+    dst[len] = '\0';
 }
 
 #ifdef SE_HAS_LIBYAML
-static const char *node_str(const yaml_node_t *n) {
-    return (n && n->type == YAML_SCALAR_NODE) ? (const char *)n->data.scalar.value : NULL;
+static const char *node_str(const yaml_node_t *node) {
+    return (node && node->type == YAML_SCALAR_NODE) ? (const char *)node->data.scalar.value : NULL;
 }
 
-static int node_int(const yaml_node_t *n, int fallback) {
-    const char *s = node_str(n);
-    return s ? atoi(s) : fallback;
+static int node_int(const yaml_node_t *node, int fallback) {
+    const char *str = node_str(node);
+    return str ? atoi(str) : fallback;
 }
 
 static yaml_node_t *map_get(yaml_document_t *doc, const yaml_node_t *map, const char *key) {
     if (!map || map->type != YAML_MAPPING_NODE) return NULL;
-    for (yaml_node_pair_t *p = map->data.mapping.pairs.start;
-         p < map->data.mapping.pairs.top; ++p) {
-        yaml_node_t *k = yaml_document_get_node(doc, p->key);
-        const char *ks = node_str(k);
-        if (ks && strcmp(ks, key) == 0)
-            return yaml_document_get_node(doc, p->value);
+    for (yaml_node_pair_t *pair = map->data.mapping.pairs.start;
+         pair < map->data.mapping.pairs.top; ++pair) {
+        yaml_node_t *key_node = yaml_document_get_node(doc, pair->key);
+        const char *key_str = node_str(key_node);
+        if (key_str && strcmp(key_str, key) == 0)
+            return yaml_document_get_node(doc, pair->value);
     }
     return NULL;
 }
 
-static bool parse_rect(yaml_document_t *doc, const yaml_node_t *seq, se_rect_t *r) {
+static bool parse_rect(yaml_document_t *doc, const yaml_node_t *seq, se_rect_t *rect) {
     if (!seq || seq->type != YAML_SEQUENCE_NODE)
         return false;
-    ptrdiff_t cnt = seq->data.sequence.items.top - seq->data.sequence.items.start;
-    if (cnt != 4)
+    ptrdiff_t count = seq->data.sequence.items.top - seq->data.sequence.items.start;
+    if (count != 4)
         return false;
-    r->x = node_int(yaml_document_get_node(doc, seq->data.sequence.items.start[0]), 0);
-    r->y = node_int(yaml_document_get_node(doc, seq->data.sequence.items.start[1]), 0);
-    r->w = node_int(yaml_document_get_node(doc, seq->data.sequence.items.start[2]), 0);
-    r->h = node_int(yaml_document_get_node(doc, seq->data.sequence.items.start[3]), 0);
+    rect->x = node_int(yaml_document_get_node(doc, seq->data.sequence.items.start[0]), 0);
+    rect->y = node_int(yaml_document_get_node(doc, seq->data.sequence.items.start[1]), 0);
+    rect->w = node_int(yaml_document_get_node(doc, seq->data.sequence.items.start[2]), 0);
+    rect->h = node_int(yaml_document_get_node(doc, seq->data.sequence.items.start[3]), 0);
     return true;
 }
 
-static se_question_type_t parse_qtype(const char *s) {
-    if (s && strcmp(s, "multi_choice") == 0) return SE_QTYPE_MULTI_CHOICE;
-    if (s && strcmp(s, "open_text") == 0) return SE_QTYPE_OPEN_TEXT;
+static se_question_type_t parse_qtype(const char *str) {
+    if (str && strcmp(str, "multi_choice") == 0) return SE_QTYPE_MULTI_CHOICE;
+    if (str && strcmp(str, "open_text") == 0) return SE_QTYPE_OPEN_TEXT;
     return SE_QTYPE_SINGLE_CHOICE;
 }
 
 static se_status_t parse_questions(yaml_document_t *doc, const yaml_node_t *seq,
-                                   se_page_template_t *pg) {
+                                   se_page_template_t *page_tpl) {
     if (!seq || seq->type != YAML_SEQUENCE_NODE)
         return SE_OK;
-    size_t n = (size_t)(seq->data.sequence.items.top - seq->data.sequence.items.start);
-    if (n == 0) return SE_OK;
-    pg->questions = calloc(n, sizeof(se_question_def_t));
-    if (!pg->questions) return SE_ERR_NOMEM;
-    pg->question_count = n;
-    for (size_t i = 0; i < n; ++i) {
-        yaml_node_t *qm = yaml_document_get_node(doc, seq->data.sequence.items.start[i]);
-        se_question_def_t *q = &pg->questions[i];
-        copy_str(q->id, sizeof(q->id), node_str(map_get(doc, qm, "id")));
-        q->type = parse_qtype(node_str(map_get(doc, qm, "type")));
-        copy_str(q->text, sizeof(q->text), node_str(map_get(doc, qm, "text")));
-        parse_rect(doc, map_get(doc, qm, "text_region"), &q->text_region);
-        parse_rect(doc, map_get(doc, qm, "region"), &q->open_region);
-        yaml_node_t *opts = map_get(doc, qm, "options");
+    size_t num_questions = (size_t)(seq->data.sequence.items.top - seq->data.sequence.items.start);
+    if (num_questions == 0) return SE_OK;
+    page_tpl->questions = calloc(num_questions, sizeof(se_question_def_t));
+    if (!page_tpl->questions) return SE_ERR_NOMEM;
+    page_tpl->question_count = num_questions;
+    for (size_t i = 0; i < num_questions; ++i) {
+        yaml_node_t *question_map = yaml_document_get_node(doc, seq->data.sequence.items.start[i]);
+        se_question_def_t *question = &page_tpl->questions[i];
+        copy_str(question->id, sizeof(question->id), node_str(map_get(doc, question_map, "id")));
+        question->type = parse_qtype(node_str(map_get(doc, question_map, "type")));
+        copy_str(question->text, sizeof(question->text), node_str(map_get(doc, question_map, "text")));
+        parse_rect(doc, map_get(doc, question_map, "text_region"), &question->text_region);
+        parse_rect(doc, map_get(doc, question_map, "region"), &question->open_region);
+        yaml_node_t *opts = map_get(doc, question_map, "options");
         if (opts && opts->type == YAML_SEQUENCE_NODE) {
-            size_t no = (size_t)(opts->data.sequence.items.top - opts->data.sequence.items.start);
-            q->options = calloc(no ? no : 1, sizeof(se_option_def_t));
-            if (!q->options) return SE_ERR_NOMEM;
-            q->option_count = no;
-            for (size_t j = 0; j < no; ++j) {
-                yaml_node_t *om = yaml_document_get_node(doc, opts->data.sequence.items.start[j]);
-                copy_str(q->options[j].value, sizeof(q->options[j].value),
-                         node_str(map_get(doc, om, "value")));
-                copy_str(q->options[j].kind, sizeof(q->options[j].kind),
-                         node_str(map_get(doc, om, "kind")));
-                parse_rect(doc, map_get(doc, om, "region"), &q->options[j].region);
+            size_t num_opts = (size_t)(opts->data.sequence.items.top - opts->data.sequence.items.start);
+            question->options = calloc(num_opts ? num_opts : 1, sizeof(se_option_def_t));
+            if (!question->options) return SE_ERR_NOMEM;
+            question->option_count = num_opts;
+            for (size_t j = 0; j < num_opts; ++j) {
+                yaml_node_t *opt_map = yaml_document_get_node(doc, opts->data.sequence.items.start[j]);
+                copy_str(question->options[j].value, sizeof(question->options[j].value),
+                         node_str(map_get(doc, opt_map, "value")));
+                copy_str(question->options[j].kind, sizeof(question->options[j].kind),
+                         node_str(map_get(doc, opt_map, "kind")));
+                parse_rect(doc, map_get(doc, opt_map, "region"), &question->options[j].region);
             }
         }
     }
@@ -97,18 +97,18 @@ static se_status_t parse_questions(yaml_document_t *doc, const yaml_node_t *seq,
 }
 
 se_status_t se_template_load_yaml(const char *path, se_template_t *out) {
-    FILE *fp = NULL;
+    FILE *file = NULL;
     yaml_parser_t parser;
     yaml_document_t doc;
-    se_status_t st = SE_ERR_PARSE;
+    se_status_t status = SE_ERR_PARSE;
     if (!path || !out) return SE_ERR_INVALID_ARG;
     memset(out, 0, sizeof(*out));
-    fp = se_fopen_utf8(path, "rb");
-    if (!fp) return SE_ERR_IO;
-    if (!yaml_parser_initialize(&parser)) { fclose(fp); return SE_ERR_NOMEM; }
-    yaml_parser_set_input_file(&parser, fp);
+    file = se_fopen_utf8(path, "rb");
+    if (!file) return SE_ERR_IO;
+    if (!yaml_parser_initialize(&parser)) { fclose(file); return SE_ERR_NOMEM; }
+    yaml_parser_set_input_file(&parser, file);
     if (!yaml_parser_load(&parser, &doc)) {
-        yaml_parser_delete(&parser); fclose(fp); return SE_ERR_PARSE;
+        yaml_parser_delete(&parser); fclose(file); return SE_ERR_PARSE;
     }
     yaml_node_t *root = yaml_document_get_root_node(&doc);
     if (!root || root->type != YAML_MAPPING_NODE) goto done;
@@ -116,42 +116,42 @@ se_status_t se_template_load_yaml(const char *path, se_template_t *out) {
 
     yaml_node_t *langs = map_get(&doc, root, "languages");
     if (langs && langs->type == YAML_SEQUENCE_NODE) {
-        for (yaml_node_item_t *it = langs->data.sequence.items.start;
-             it < langs->data.sequence.items.top; ++it) {
-            const char *s = node_str(yaml_document_get_node(&doc, *it));
-            if (!s) continue;
+        for (yaml_node_item_t *item = langs->data.sequence.items.start;
+             item < langs->data.sequence.items.top; ++item) {
+            const char *lang_str = node_str(yaml_document_get_node(&doc, *item));
+            if (!lang_str) continue;
             size_t cur = strlen(out->languages);
             if (cur > 0 && cur + 1 < sizeof(out->languages)) out->languages[cur++] = '+';
-            copy_str(out->languages + cur, sizeof(out->languages) - cur, s);
+            copy_str(out->languages + cur, sizeof(out->languages) - cur, lang_str);
         }
     }
 
     yaml_node_t *pages = map_get(&doc, root, "pages");
     if (!pages || pages->type != YAML_SEQUENCE_NODE) goto done;
-    size_t np = (size_t)(pages->data.sequence.items.top - pages->data.sequence.items.start);
-    out->pages = calloc(np ? np : 1, sizeof(se_page_template_t));
-    if (!out->pages) { st = SE_ERR_NOMEM; goto done; }
-    out->page_count = np;
-    for (size_t i = 0; i < np; ++i) {
-        yaml_node_t *pm = yaml_document_get_node(&doc, pages->data.sequence.items.start[i]);
-        se_page_template_t *pg = &out->pages[i];
-        pg->index = node_int(map_get(&doc, pm, "index"), (int)i);
-        yaml_node_t *sz = map_get(&doc, pm, "size");
-        if (sz && sz->type == YAML_SEQUENCE_NODE &&
-            (sz->data.sequence.items.top - sz->data.sequence.items.start) == 2) {
-            pg->width = node_int(yaml_document_get_node(&doc, sz->data.sequence.items.start[0]), 0);
-            pg->height = node_int(yaml_document_get_node(&doc, sz->data.sequence.items.start[1]), 0);
+    size_t num_pages = (size_t)(pages->data.sequence.items.top - pages->data.sequence.items.start);
+    out->pages = calloc(num_pages ? num_pages : 1, sizeof(se_page_template_t));
+    if (!out->pages) { status = SE_ERR_NOMEM; goto done; }
+    out->page_count = num_pages;
+    for (size_t i = 0; i < num_pages; ++i) {
+        yaml_node_t *page_map = yaml_document_get_node(&doc, pages->data.sequence.items.start[i]);
+        se_page_template_t *page_tpl = &out->pages[i];
+        page_tpl->index = node_int(map_get(&doc, page_map, "index"), (int)i);
+        yaml_node_t *size_seq = map_get(&doc, page_map, "size");
+        if (size_seq && size_seq->type == YAML_SEQUENCE_NODE &&
+            (size_seq->data.sequence.items.top - size_seq->data.sequence.items.start) == 2) {
+            page_tpl->width = node_int(yaml_document_get_node(&doc, size_seq->data.sequence.items.start[0]), 0);
+            page_tpl->height = node_int(yaml_document_get_node(&doc, size_seq->data.sequence.items.start[1]), 0);
         }
-        st = parse_questions(&doc, map_get(&doc, pm, "questions"), pg);
-        if (st != SE_OK) goto done;
+        status = parse_questions(&doc, map_get(&doc, page_map, "questions"), page_tpl);
+        if (status != SE_OK) goto done;
     }
-    st = se_template_validate(out);
+    status = se_template_validate(out);
 done:
     yaml_document_delete(&doc);
     yaml_parser_delete(&parser);
-    fclose(fp);
-    if (st != SE_OK) se_template_free(out);
-    return st;
+    fclose(file);
+    if (status != SE_OK) se_template_free(out);
+    return status;
 }
 #else
 se_status_t se_template_load_yaml(const char *path, se_template_t *out) {
@@ -163,13 +163,14 @@ se_status_t se_template_load_yaml(const char *path, se_template_t *out) {
 se_status_t se_template_validate(const se_template_t *tpl) {
     if (!tpl || !tpl->survey_id[0] || tpl->page_count == 0) return SE_ERR_INVALID_ARG;
     for (size_t i = 0; i < tpl->page_count; ++i) {
-        const se_page_template_t *pg = &tpl->pages[i];
-        if (pg->width <= 0 || pg->height <= 0) return SE_ERR_INVALID_ARG;
-        for (size_t j = 0; j < pg->question_count; ++j) {
-            const se_question_def_t *q = &pg->questions[j];
-            if (!q->id[0]) return SE_ERR_INVALID_ARG;
-            if (q->type != SE_QTYPE_OPEN_TEXT && q->option_count == 0) return SE_ERR_INVALID_ARG;
-            if (q->type == SE_QTYPE_OPEN_TEXT && (q->open_region.w <= 0 || q->open_region.h <= 0))
+        const se_page_template_t *page_tpl = &tpl->pages[i];
+        if (page_tpl->width <= 0 || page_tpl->height <= 0) return SE_ERR_INVALID_ARG;
+        for (size_t j = 0; j < page_tpl->question_count; ++j) {
+            const se_question_def_t *question = &page_tpl->questions[j];
+            if (!question->id[0]) return SE_ERR_INVALID_ARG;
+            if (question->type != SE_QTYPE_OPEN_TEXT && question->option_count == 0) return SE_ERR_INVALID_ARG;
+            if (question->type == SE_QTYPE_OPEN_TEXT &&
+                (question->open_region.w <= 0 || question->open_region.h <= 0))
                 return SE_ERR_INVALID_ARG;
         }
     }
