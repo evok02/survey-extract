@@ -21,16 +21,14 @@ survey-extract template detect <INPUT> --out <TEMPLATE.YML>
 | `--review-threshold F` | `0.85` | Confidence threshold for `needs_review` |
 | `--review-dir PATH` | `<out>` | Directory for review crops and `review.html` |
 | `--report {none,html}` | `html` | Annotated HTML review report |
-| `--deskew` / `--no-deskew` | `--deskew` | Toggle projection-profile deskew |
+| `--no-deskew` | off | Disable projection-profile deskew |
 | `--no-register` | off | Disable page translation registration |
-| `--auto-grid` | off | Enable automatic geometric checkbox grid detection |
-| `--batch` | off | Process multi-respondent PDFs by matching template pages across all pages |
-| `--skip-blank` | off | Omit forms where all OMR options are unmarked (useful with `--batch`) |
 | `--jobs N` | `1` | Parallel form worker threads (`1..128`) |
 | `--config PATH` | — | TOML/YAML defaults file (CLI overrides file) |
 | `--log-level LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `--json-logs` | off | Emit structured JSON logs |
-| `--dry-run` | off | Probe & classify inputs without exporting |
+
+Multi-respondent PDFs (`page_count > template.page_count`) are automatically split into per-respondent jobs, and blank forms where all OMR options are unmarked are automatically skipped.
 
 ## Exit Codes
 

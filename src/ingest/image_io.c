@@ -44,9 +44,11 @@ static void png_write_cb(void *ctx, void *data, int size) {
 
 se_status_t se_image_save_png(const char *path, const se_image_t *img) {
     FILE *fp;
-    if (!path || !img || !img->data) return SE_ERR_INVALID_ARG;
+    if (!path || !img || !img->data)
+        return SE_ERR_INVALID_ARG;
     fp = se_fopen_utf8(path, "wb");
-    if (!fp) return SE_ERR_IO;
+    if (!fp)
+        return SE_ERR_IO;
     int ok = stbi_write_png_to_func(png_write_cb, fp, img->width, img->height,
                                     img->channels, img->data, img->stride);
     fclose(fp);

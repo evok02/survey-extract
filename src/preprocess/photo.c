@@ -8,12 +8,17 @@ static bool solve_8x8(double A[8][9], double x[8]) {
         int piv = col;
         double best = fabs(A[col][col]);
         for (int r = col + 1; r < 8; ++r) {
-            if (fabs(A[r][col]) > best) { best = fabs(A[r][col]); piv = r; }
+            if (fabs(A[r][col]) > best) {
+                best = fabs(A[r][col]);
+                piv = r;
+            }
         }
         if (best < 1e-12) return false;
         if (piv != col) {
             for (int c = col; c < 9; ++c) {
-                double t = A[col][c]; A[col][c] = A[piv][c]; A[piv][c] = t;
+                double t = A[col][c];
+                A[col][c] = A[piv][c];
+                A[piv][c] = t;
             }
         }
         double div = A[col][col];
@@ -21,10 +26,12 @@ static bool solve_8x8(double A[8][9], double x[8]) {
         for (int r = 0; r < 8; ++r) {
             if (r == col) continue;
             double f = A[r][col];
-            for (int c = col; c < 9; ++c) A[r][c] -= f * A[col][c];
+            for (int c = col; c < 9; ++c)
+                A[r][c] -= f * A[col][c];
         }
     }
-    for (int i = 0; i < 8; ++i) x[i] = A[i][8];
+    for (int i = 0; i < 8; ++i)
+        x[i] = A[i][8];
     return true;
 }
 
@@ -34,10 +41,18 @@ static bool compute_homography(const double sx[4], const double sy[4],
     memset(A, 0, sizeof(A));
     for (int i = 0; i < 4; ++i) {
         double u = sx[i], v = sy[i], X = dx[i], Y = dy[i];
-        A[2 * i][0] = u; A[2 * i][1] = v; A[2 * i][2] = 1.0;
-        A[2 * i][6] = -u * X; A[2 * i][7] = -v * X; A[2 * i][8] = X;
-        A[2 * i + 1][3] = u; A[2 * i + 1][4] = v; A[2 * i + 1][5] = 1.0;
-        A[2 * i + 1][6] = -u * Y; A[2 * i + 1][7] = -v * Y; A[2 * i + 1][8] = Y;
+        A[2 * i][0] = u;
+        A[2 * i][1] = v;
+        A[2 * i][2] = 1.0;
+        A[2 * i][6] = -u * X;
+        A[2 * i][7] = -v * X;
+        A[2 * i][8] = X;
+        A[2 * i + 1][3] = u;
+        A[2 * i + 1][4] = v;
+        A[2 * i + 1][5] = 1.0;
+        A[2 * i + 1][6] = -u * Y;
+        A[2 * i + 1][7] = -v * Y;
+        A[2 * i + 1][8] = Y;
     }
     if (!solve_8x8(A, H)) return false;
     H[8] = 1.0;
@@ -160,7 +175,8 @@ se_status_t se_preprocess_normalize_lighting(const se_image_t *src, se_image_t *
 }
 
 se_status_t se_ingest_quality_check(const se_image_t *img, se_quality_t *out) {
-    if (!img || !img->data || !out || img->width < 3 || img->height < 3) return SE_ERR_INVALID_ARG;
+    if (!img || !img->data || !out || img->width < 3 || img->height < 3)
+        return SE_ERR_INVALID_ARG;
     se_image_t gray = {0};
     const se_image_t *g = img;
     if (img->channels != 1) {

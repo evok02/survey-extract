@@ -22,11 +22,6 @@ typedef enum {
 } se_question_type_t;
 
 typedef struct {
-    char id[32], type[32];
-    se_rect_t bbox;
-} se_anchor_def_t;
-
-typedef struct {
     char value[64], kind[24];
     se_rect_t region;
 } se_option_def_t;
@@ -41,8 +36,6 @@ typedef struct {
 
 typedef struct {
     int index, width, height;
-    se_anchor_def_t *anchors;
-    size_t anchor_count;
     se_question_def_t *questions;
     size_t question_count;
 } se_page_template_t;

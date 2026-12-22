@@ -47,21 +47,26 @@ se_status_t se_preprocess_binarize(const se_image_t *src, se_image_t *dst) {
 
     int w = g->width, h = g->height;
     size_t iw = (size_t)(w + 1);
-    double *integ = calloc(iw * (size_t)(h + 1), sizeof(double));
-    double *integ2 = calloc(iw * (size_t)(h + 1), sizeof(double));
+    uint32_t *integ = calloc(iw * (size_t)(h + 1), sizeof(uint32_t));
+    uint64_t *integ2 = calloc(iw * (size_t)(h + 1), sizeof(uint64_t));
     if (!integ || !integ2) {
         free(integ); free(integ2); se_image_free(&gray); se_image_free(dst);
         return SE_ERR_NOMEM;
     }
     for (int y = 0; y < h; ++y) {
-        double rs = 0.0, rs2 = 0.0;
+        uint32_t rs = 0;
+        uint64_t rs2 = 0;
         const uint8_t *row = g->data + y * g->stride;
+        uint32_t *i_prev = integ + (size_t)y * iw;
+        uint32_t *i_cur = integ + (size_t)(y + 1) * iw;
+        uint64_t *i2_prev = integ2 + (size_t)y * iw;
+        uint64_t *i2_cur = integ2 + (size_t)(y + 1) * iw;
         for (int x = 0; x < w; ++x) {
-            double v = (double)row[x];
+            uint32_t v = row[x];
             rs += v;
-            rs2 += v * v;
-            integ[(size_t)(y + 1) * iw + (size_t)(x + 1)] = integ[(size_t)y * iw + (size_t)(x + 1)] + rs;
-            integ2[(size_t)(y + 1) * iw + (size_t)(x + 1)] = integ2[(size_t)y * iw + (size_t)(x + 1)] + rs2;
+            rs2 += (uint64_t)v * v;
+            i_cur[x + 1] = i_prev[x + 1] + rs;
+            i2_cur[x + 1] = i2_prev[x + 1] + rs2;
         }
     }
 
@@ -73,18 +78,17 @@ se_status_t se_preprocess_binarize(const se_image_t *src, se_image_t *dst) {
         int y1 = y + rad >= h ? h - 1 : y + rad;
         const uint8_t *srow = g->data + y * g->stride;
         uint8_t *drow = dst->data + y * dst->stride;
+        const uint32_t *iy0 = integ + (size_t)y0 * iw;
+        const uint32_t *iy1 = integ + (size_t)(y1 + 1) * iw;
+        const uint64_t *i2y0 = integ2 + (size_t)y0 * iw;
+        const uint64_t *i2y1 = integ2 + (size_t)(y1 + 1) * iw;
+        int yh = y1 - y0 + 1;
         for (int x = 0; x < w; ++x) {
             int x0 = x - rad < 0 ? 0 : x - rad;
             int x1 = x + rad >= w ? w - 1 : x + rad;
-            double area = (double)((x1 - x0 + 1) * (y1 - y0 + 1));
-            double s1 = integ[(size_t)(y1 + 1) * iw + (size_t)(x1 + 1)]
-                      - integ[(size_t)y0 * iw + (size_t)(x1 + 1)]
-                      - integ[(size_t)(y1 + 1) * iw + (size_t)x0]
-                      + integ[(size_t)y0 * iw + (size_t)x0];
-            double s2 = integ2[(size_t)(y1 + 1) * iw + (size_t)(x1 + 1)]
-                      - integ2[(size_t)y0 * iw + (size_t)(x1 + 1)]
-                      - integ2[(size_t)(y1 + 1) * iw + (size_t)x0]
-                      + integ2[(size_t)y0 * iw + (size_t)x0];
+            double area = (double)((x1 - x0 + 1) * yh);
+            double s1 = (double)(iy1[x1 + 1] - iy0[x1 + 1] - iy1[x0] + iy0[x0]);
+            double s2 = (double)(i2y1[x1 + 1] - i2y0[x1 + 1] - i2y1[x0] + i2y0[x0]);
             double mean = s1 / area;
             double var = (s2 / area) - mean * mean;
             double sd = var > 0.0 ? sqrt(var) : 0.0;
@@ -107,6 +111,10 @@ se_status_t se_preprocess_rotate_90(const se_image_t *src, int deg, se_image_t *
     int dh = (rot == 90 || rot == 270) ? src->width : src->height;
     se_status_t st = se_image_alloc(dst, dw, dh, src->channels);
     if (st != SE_OK) return st;
+    if (rot == 0) {
+        memcpy(dst->data, src->data, (size_t)src->stride * (size_t)src->height);
+        return SE_OK;
+    }
     for (int y = 0; y < src->height; ++y) {
         for (int x = 0; x < src->width; ++x) {
             int nx = x, ny = y;
@@ -153,8 +161,9 @@ static se_status_t rotate_bilinear(const se_image_t *src, double deg, se_image_t
         for (int x = 0; x < dst->width; ++x) {
             double sx = (x - cx) * c - (y - cy) * s + cx;
             double sy = (x - cx) * s + (y - cy) * c + cy;
-            int x0 = (int)floor(sx), y0 = (int)floor(sy);
-            if (x0 < 0 || y0 < 0 || x0 + 1 >= src->width || y0 + 1 >= src->height) continue;
+            if (sx < 0.0 || sy < 0.0) continue;
+            int x0 = (int)sx, y0 = (int)sy;
+            if (x0 + 1 >= src->width || y0 + 1 >= src->height) continue;
             double fx = sx - x0, fy = sy - y0;
             uint8_t *dp = dst->data + y * dst->stride + x * dst->channels;
             for (int ch = 0; ch < src->channels; ++ch) {

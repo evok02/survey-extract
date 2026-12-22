@@ -23,5 +23,4 @@ typedef struct {
 
 se_status_t se_cli_parse(int argc, char **argv, se_cli_args_t *out);
 se_exit_code_t se_cli_execute(const se_cli_args_t *args);
-
 #endif

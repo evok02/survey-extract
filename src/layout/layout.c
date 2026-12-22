@@ -14,7 +14,8 @@ static bool corner_dark(const uint8_t *mask, int w, int h, int cx, int cy) {
         if (y < 0 || y >= h) continue;
         for (int dx = -1; dx <= 1; ++dx) {
             int x = cx + dx;
-            if (x >= 0 && x < w && mask[y * w + x]) return true;
+            if (x >= 0 && x < w && mask[y * w + x])
+                return true;
         }
     }
     return false;
@@ -57,24 +58,35 @@ se_status_t se_layout_detect_checkboxes(const se_image_t *img, se_box_list_t *ou
     out->count = 0;
     int w = img->width, h = img->height;
     size_t npix = (size_t)w * (size_t)h;
-    uint8_t *mask = calloc(npix, 1);
-    uint8_t *vis = calloc(npix, 1);
-    int *stack = malloc(npix * sizeof(int));
-    if (!mask || !vis || !stack) {
-        free(mask); free(vis); free(stack);
+    uint8_t *state = calloc(npix, 1); /* bit 0: dark mask, bit 1: visited */
+    size_t stack_cap = 16384;
+    int *stack = malloc(stack_cap * sizeof(int));
+    if (!state || !stack) {
+        free(state); free(stack);
         return SE_ERR_NOMEM;
     }
 
-    for (int y = 0; y < h; ++y) {
-        for (int x = 0; x < w; ++x) {
-            if (luma_at(img, x, y) < 175) mask[(size_t)y * (size_t)w + (size_t)x] = 1;
+    if (img->channels == 1) {
+        for (int y = 0; y < h; ++y) {
+            const uint8_t *row = img->data + (size_t)y * (size_t)img->stride;
+            uint8_t *srow = state + (size_t)y * (size_t)w;
+            for (int x = 0; x < w; ++x) {
+                if (row[x] < 175) srow[x] = 1;
+            }
+        }
+    } else {
+        for (int y = 0; y < h; ++y) {
+            uint8_t *srow = state + (size_t)y * (size_t)w;
+            for (int x = 0; x < w; ++x) {
+                if (luma_at(img, x, y) < 175) srow[x] = 1;
+            }
         }
     }
 
     int min_sz = w / 105;
-    int max_sz = w / 34;
+    int max_sz = w / 35;
     if (min_sz < 10) min_sz = 10;
-    if (max_sz < 48) max_sz = 48;
+    if (max_sz < 50) max_sz = 50;
 
     static const int dx[4] = {1, -1, 0, 0};
     static const int dy[4] = {0, 0, 1, -1};
@@ -82,10 +94,10 @@ se_status_t se_layout_detect_checkboxes(const se_image_t *img, se_box_list_t *ou
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
             size_t idx = (size_t)y * (size_t)w + (size_t)x;
-            if (!mask[idx] || vis[idx]) continue;
-            int top = 0;
+            if ((state[idx] & 3) != 1) continue;
+            size_t top = 0;
             stack[top++] = (int)idx;
-            vis[idx] = 1;
+            state[idx] |= 2;
             int x0 = x, x1 = x, y0 = y, y1 = y, cnt = 0;
             while (top > 0) {
                 int cur = stack[--top];
@@ -99,8 +111,19 @@ se_status_t se_layout_detect_checkboxes(const se_image_t *img, se_box_list_t *ou
                     int nx = cx + dx[d], ny = cy + dy[d];
                     if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
                     size_t ni = (size_t)ny * (size_t)w + (size_t)nx;
-                    if (mask[ni] && !vis[ni]) {
-                        vis[ni] = 1;
+                    if ((state[ni] & 3) == 1) {
+                        state[ni] |= 2;
+                        if (top == stack_cap) {
+                            size_t ncap = stack_cap * 2;
+                            int *nstk = realloc(stack, ncap * sizeof(int));
+                            if (!nstk) {
+                                free(state); free(stack);
+                                se_box_list_free(out);
+                                return SE_ERR_NOMEM;
+                            }
+                            stack = nstk;
+                            stack_cap = ncap;
+                        }
                         stack[top++] = (int)ni;
                     }
                 }
@@ -108,9 +131,9 @@ se_status_t se_layout_detect_checkboxes(const se_image_t *img, se_box_list_t *ou
             int bw = x1 - x0 + 1, bh = y1 - y0 + 1;
             if (bw >= min_sz && bw <= max_sz && bh >= min_sz && bh <= max_sz &&
                 bw * 100 >= bh * 80 && bh * 100 >= bw * 80 &&
-                cnt < bw * bh * 80 / 100 && has_box_borders(mask, w, h, x0, y0, x1, y1)) {
+                cnt < bw * bh * 80 / 100 && has_box_borders(state, w, h, x0, y0, x1, y1)) {
                 if (push_box(out, (se_rect_t){x0, y0, bw, bh}) != SE_OK) {
-                    free(mask); free(vis); free(stack);
+                    free(state); free(stack);
                     se_box_list_free(out);
                     return SE_ERR_NOMEM;
                 }
@@ -118,8 +141,7 @@ se_status_t se_layout_detect_checkboxes(const se_image_t *img, se_box_list_t *ou
         }
     }
 
-    free(mask);
-    free(vis);
+    free(state);
     free(stack);
     return SE_OK;
 }

@@ -1,0 +1,5 @@
+CompileFlags:
+  Add:
+    - -I/home/evok/cs_project/include
+    - -I/home/evok/cs_project/third_party/cjson
+    - -I/home/evok/cs_project/third_party/stb

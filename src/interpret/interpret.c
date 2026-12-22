@@ -8,6 +8,35 @@ static double clamp01(double v) {
     return v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v);
 }
 
+static se_rect_t question_union_bbox(const se_image_t *img, const se_question_def_t *q) {
+    int x0 = img->width, y0 = img->height, x1 = 0, y1 = 0;
+    bool has = false;
+    for (size_t i = 0; i < q->option_count; ++i) {
+        se_rect_t r = q->options[i].region;
+        if (r.w <= 0 || r.h <= 0) continue;
+        if (!has || r.x < x0) x0 = r.x;
+        if (!has || r.y < y0) y0 = r.y;
+        if (!has || r.x + r.w > x1) x1 = r.x + r.w;
+        if (!has || r.y + r.h > y1) y1 = r.y + r.h;
+        has = true;
+    }
+    if (q->text_region.w > 0 && q->text_region.h > 0) {
+        se_rect_t r = q->text_region;
+        if (!has || r.x < x0) x0 = r.x;
+        if (!has || r.y < y0) y0 = r.y;
+        if (!has || r.x + r.w > x1) x1 = r.x + r.w;
+        if (!has || r.y + r.h > y1) y1 = r.y + r.h;
+        has = true;
+    }
+    if (!has) return (se_rect_t){0, 0, 0, 0};
+    int pad = 10;
+    x0 = x0 - pad < 0 ? 0 : x0 - pad;
+    y0 = y0 - pad < 0 ? 0 : y0 - pad;
+    x1 = x1 + pad > img->width ? img->width : x1 + pad;
+    y1 = y1 + pad > img->height ? img->height : y1 + pad;
+    return (se_rect_t){x0, y0, x1 - x0, y1 - y0};
+}
+
 se_status_t se_interpret_single_choice(const se_image_t *img, const se_question_def_t *q,
                                        double threshold, se_answer_record_t *out) {
     if (!img || !q || !out || q->option_count == 0) return SE_ERR_INVALID_ARG;
@@ -47,13 +76,13 @@ se_status_t se_interpret_single_choice(const se_image_t *img, const se_question_
     if (margin < 0.0) margin = 0.0;
 
     bool faint_hit = (marked_cnt == 0 && best_fill >= 0.08 && best_fill > second_fill * 2.5);
+    out->provenance.bbox = question_union_bbox(img, q);
     if (marked_cnt == 0 && !faint_hit) {
         out->value[0] = '\0';
         out->confidence = 0.20;
         out->needs_review = true;
     } else {
         snprintf(out->value, sizeof(out->value), "%s", q->options[best_idx].value);
-        out->provenance.bbox = q->options[best_idx].region;
         double m_conf = clamp01(margin / 0.14);
         double conf = m_conf * best.confidence;
         if (marked_cnt == 0) conf *= 0.65;
@@ -91,10 +120,13 @@ se_status_t se_interpret_multi_choice(const se_image_t *img, const se_question_d
         if (sc.marked) {
             if (hits > 0 && strlen(out->value) + 2 < sizeof(out->value)) strcat(out->value, ";");
             strncat(out->value, q->options[i].value, sizeof(out->value) - strlen(out->value) - 1);
-            if (hits == 0) out->provenance.bbox = q->options[i].region;
             hits++;
         }
     }
+    if (hits == 0) {
+        snprintf(out->value, sizeof(out->value), "0");
+    }
+    out->provenance.bbox = question_union_bbox(img, q);
     out->confidence = clamp01(min_conf);
     out->needs_review = (out->confidence < threshold) || any_struck;
     snprintf(out->raw, sizeof(out->raw), "marks=%d%s", hits, any_struck ? ";strike" : "");

@@ -69,7 +69,8 @@ se_status_t se_ingest_probe(const char *path, se_doc_info_t *out) {
             fz_drop_stext_page(ctx, tp);
             if (pdoc && !out->has_acroform) {
                 pdf_page *pp = pdf_load_page(ctx, pdoc, i);
-                if (pdf_first_widget(ctx, pp) != NULL) out->has_acroform = true;
+                if (pdf_first_widget(ctx, pp) != NULL)
+                    out->has_acroform = true;
                 fz_drop_page(ctx, &pp->super);
             }
         }

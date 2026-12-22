@@ -32,15 +32,11 @@ void se_config_init_defaults(se_config_t *cfg) {
     cfg->report = SE_REPORT_HTML;
     cfg->deskew = true;
     cfg->use_register = true;
-    cfg->auto_grid = false;
     cfg->rotate = SE_ROTATE_AUTO;
     cfg->jobs = 1;
     cfg->overwrite = false;
     cfg->log_level = SE_LOG_INFO;
     cfg->json_logs = false;
-    cfg->dry_run = false;
-    cfg->batch = false;
-    cfg->skip_blank = false;
 }
 
 static char *trim_ws(char *s) {
@@ -67,14 +63,22 @@ se_status_t se_config_load_file(const char *path, se_config_t *cfg) {
         *sep = '\0';
         char *k = trim_ws(p);
         char *v = trim_ws(sep + 1);
-        if (strcmp(k, "lang") == 0) snprintf(cfg->lang, sizeof(cfg->lang), "%s", v);
-        else if (strcmp(k, "template") == 0) snprintf(cfg->template_path, sizeof(cfg->template_path), "%s", v);
-        else if (strcmp(k, "out") == 0) snprintf(cfg->out_path, sizeof(cfg->out_path), "%s", v);
-        else if (strcmp(k, "dpi") == 0) cfg->dpi = atoi(v);
-        else if (strcmp(k, "jobs") == 0) cfg->jobs = atoi(v);
-        else if (strcmp(k, "review_threshold") == 0) cfg->review_threshold = atof(v);
-        else if (strcmp(k, "deskew") == 0) cfg->deskew = (strcmp(v, "true") == 0 || strcmp(v, "1") == 0);
-        else if (strcmp(k, "report") == 0) cfg->report = (strcmp(v, "none") == 0) ? SE_REPORT_NONE : SE_REPORT_HTML;
+        if (strcmp(k, "lang") == 0) 
+            snprintf(cfg->lang, sizeof(cfg->lang), "%s", v);
+        else if (strcmp(k, "template") == 0)
+            snprintf(cfg->template_path, sizeof(cfg->template_path), "%s", v);
+        else if (strcmp(k, "out") == 0)
+            snprintf(cfg->out_path, sizeof(cfg->out_path), "%s", v);
+        else if (strcmp(k, "dpi") == 0)
+            cfg->dpi = atoi(v);
+        else if (strcmp(k, "jobs") == 0)
+            cfg->jobs = atoi(v);
+        else if (strcmp(k, "review_threshold") == 0)
+            cfg->review_threshold = atof(v);
+        else if (strcmp(k, "deskew") == 0)
+            cfg->deskew = (strcmp(v, "true") == 0 || strcmp(v, "1") == 0);
+        else if (strcmp(k, "report") == 0)
+            cfg->report = (strcmp(v, "none") == 0) ? SE_REPORT_NONE : SE_REPORT_HTML;
     }
     fclose(fp);
     return se_config_validate(cfg);

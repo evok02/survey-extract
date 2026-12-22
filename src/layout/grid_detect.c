@@ -4,9 +4,15 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int cmp_y(const void *a, const void *b) { return ((const se_rect_t *)a)->y - ((const se_rect_t *)b)->y; }
-static int cmp_x(const void *a, const void *b) { return ((const se_rect_t *)a)->x - ((const se_rect_t *)b)->x; }
-static int cmp_int(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
+static int cmp_y(const void *a, const void *b) {
+    return ((const se_rect_t *)a)->y - ((const se_rect_t *)b)->y; 
+}
+static int cmp_x(const void *a, const void *b) {
+    return ((const se_rect_t *)a)->x - ((const se_rect_t *)b)->x; 
+}
+static int cmp_int(const void *a, const void *b) {
+    return *(const int *)a - *(const int *)b; 
+}
 
 static int median_of(int *vals, size_t n) {
     qsort(vals, n, sizeof(int), cmp_int);

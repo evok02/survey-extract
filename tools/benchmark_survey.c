@@ -48,8 +48,6 @@ int main(int argc, char **argv) {
             cfg.review_threshold = atof(argv[++i]);
         else if (strcmp(argv[i], "--no-deskew") == 0) cfg.deskew = false;
         else if (strcmp(argv[i], "--no-register") == 0) cfg.use_register = false;
-        else if (strcmp(argv[i], "--batch") == 0) cfg.batch = true;
-        else if (strcmp(argv[i], "--skip-blank") == 0) cfg.skip_blank = true;
         else if (argv[i][0] != '-' && n_in < 256) inputs[n_in++] = argv[i];
     }
     if (!cfg.template_path[0] || n_in == 0) {

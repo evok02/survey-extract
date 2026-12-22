@@ -3,12 +3,15 @@
 #include <string.h>
 
 static bool ends_with_ci(const char *s, const char *suffix) {
-    if (!s || !suffix) return false;
+    if (!s || !suffix)
+        return false;
     size_t ls = strlen(s), lf = strlen(suffix);
-    if (ls < lf) return false;
+    if (ls < lf)
+        return false;
     const char *p = s + ls - lf;
     for (size_t i = 0; i < lf; ++i) {
-        if (tolower((unsigned char)p[i]) != tolower((unsigned char)suffix[i])) return false;
+        if (tolower((unsigned char)p[i]) != tolower((unsigned char)suffix[i]))
+            return false;
     }
     return true;
 }

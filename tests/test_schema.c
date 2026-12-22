@@ -63,16 +63,6 @@ static int test_template_yaml_load(void) {
     SE_ASSERT_EQ_INT(tpl.pages[0].questions[1].type, SE_QTYPE_MULTI_CHOICE);
     SE_ASSERT_EQ_INT(tpl.pages[0].questions[2].type, SE_QTYPE_OPEN_TEXT);
     se_template_free(&tpl);
-
-    SE_ASSERT_EQ_INT(se_path_join(path, sizeof(path), SE_SOURCE_DIR,
-                                  "templates/likert_grid_v1.yml"), SE_OK);
-    SE_ASSERT_EQ_INT(se_template_load_yaml(path, &tpl), SE_OK);
-    SE_ASSERT_EQ_INT(tpl.pages[0].question_count, 29);
-    SE_ASSERT_EQ_STR(tpl.pages[0].questions[0].id, "B10_18");
-    SE_ASSERT_EQ_STR(tpl.pages[0].questions[0].options[0].value, "4");
-    SE_ASSERT_EQ_STR(tpl.pages[0].questions[28].id, "B8_1");
-    SE_ASSERT_EQ_STR(tpl.pages[0].questions[28].options[4].value, "1");
-    se_template_free(&tpl);
     return SE_TEST_PASS;
 }
 

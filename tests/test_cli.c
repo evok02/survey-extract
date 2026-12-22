@@ -9,15 +9,15 @@ static int test_cli_parse_run_options(void) {
         "survey-extract", "run", "a.pdf", "b.pdf",
         "--template", "t.yml", "--out", "out_dir",
         "--format", "csv", "--format", "json",
-        "--review-threshold", "0.80", "--no-deskew", "--jobs", "4", "--dry-run"
+        "--review-threshold", "0.80", "--no-deskew", "--jobs", "4"
     };
     se_cli_args_t args;
-    SE_ASSERT_EQ_INT(se_cli_parse(18, argv, &args), SE_OK);
+    SE_ASSERT_EQ_INT(se_cli_parse(17, argv, &args), SE_OK);
     SE_ASSERT_EQ_INT(args.cmd, SE_CMD_RUN);
     SE_ASSERT_EQ_INT(args.input_count, 2);
     SE_ASSERT_EQ_INT(args.cfg.formats, SE_FMT_CSV | SE_FMT_JSON);
     SE_ASSERT_EQ_DBL(args.cfg.review_threshold, 0.80, 1e-9);
-    SE_ASSERT(!args.cfg.deskew && args.cfg.dry_run);
+    SE_ASSERT(!args.cfg.deskew);
     SE_ASSERT_EQ_INT(args.cfg.jobs, 4);
     return SE_TEST_PASS;
 }
@@ -115,21 +115,15 @@ static int test_parallel_worker_pool(void) {
     SE_ASSERT_EQ_INT(se_parallel_for(16, 4, square_worker, out), SE_OK);
     for (int i = 0; i < 16; ++i) SE_ASSERT_EQ_INT(out[i], i * i);
     char *td_argv[] = {"survey-extract", "template", "detect", "in.pdf",
-                       "--out", "out.yml", "--no-register", "--auto-grid"};
+                       "--out", "out.yml", "--no-register"};
     se_cli_args_t args;
-    SE_ASSERT_EQ_INT(se_cli_parse(8, td_argv, &args), SE_OK);
+    SE_ASSERT_EQ_INT(se_cli_parse(7, td_argv, &args), SE_OK);
     SE_ASSERT_EQ_INT(args.cmd, SE_CMD_TEMPLATE_DETECT);
-    SE_ASSERT(!args.cfg.use_register && args.cfg.auto_grid);
+    SE_ASSERT(!args.cfg.use_register);
     return SE_TEST_PASS;
 }
 
 static int test_batch_and_skip_blank(void) {
-    char *b_argv[] = {"survey-extract", "run", "a.pdf", "--template", "t.yml",
-                      "--out", "o", "--batch", "--skip-blank"};
-    se_cli_args_t args;
-    SE_ASSERT_EQ_INT(se_cli_parse(9, b_argv, &args), SE_OK);
-    SE_ASSERT(args.cfg.batch && args.cfg.skip_blank);
-
     se_image_t blank;
     SE_ASSERT_EQ_INT(se_fixture_make_checkbox_row(&blank, 4, 44, -1, false, false, 0, 0), SE_OK);
     SE_ASSERT_EQ_INT(se_fixture_save_png("tmp_blank_form.png", &blank), SE_OK);
@@ -151,7 +145,6 @@ static int test_batch_and_skip_blank(void) {
     se_config_t cfg;
     se_config_init_defaults(&cfg);
     cfg.deskew = false;
-    cfg.skip_blank = true;
     se_form_result_t res;
     int pidx = 0;
     SE_ASSERT_EQ_INT(se_extract_scanned_form_pages("tmp_blank_form.png", SE_DOC_PHOTO_IMAGE,

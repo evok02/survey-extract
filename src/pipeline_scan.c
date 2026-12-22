@@ -31,12 +31,22 @@ static void estimate_template_shift(const se_page_template_t *pg, int iw, int ih
             int best_d2 = search * search + 1, bdx = 0, bdy = 0;
             for (size_t i = 0; i < pb->count; ++i) {
                 int ox = pb->boxes[i].x - b.x, oy = pb->boxes[i].y - b.y;
-                if (ox < -search || ox > search || oy < -search || oy > search) continue;
-                if (pb->boxes[i].w < b.w * 70 / 100 || pb->boxes[i].w > b.w * 135 / 100) continue;
+                if (ox < -search || ox > search || oy < -search || oy > search)
+                    continue;
+                if (pb->boxes[i].w < b.w * 70 / 100 || pb->boxes[i].w > b.w * 130 / 100)
+                    continue;
                 int d2 = ox * ox + oy * oy;
-                if (d2 < best_d2) { best_d2 = d2; bdx = ox; bdy = oy; }
+                if (d2 < best_d2) {
+                    best_d2 = d2;
+                    bdx = ox;
+                    bdy = oy;
+                }
             }
-            if (best_d2 <= search * search) { dxs[nd] = bdx; dys[nd] = bdy; nd++; }
+            if (best_d2 <= search * search) {
+                dxs[nd] = bdx;
+                dys[nd] = bdy;
+                nd++; 
+            }
         }
     }
     if (nd >= 2) {
@@ -160,6 +170,22 @@ void se_form_job_list_free(se_form_job_list_t *list) {
     list->count = 0;
 }
 
+typedef struct {
+    const char *path;
+    const se_template_t *tpl;
+    int *matched;
+} batch_match_ctx_t;
+
+static void batch_match_worker(size_t p, void *vctx) {
+    batch_match_ctx_t *c = (batch_match_ctx_t *)vctx;
+    se_image_t img = {0};
+    c->matched[p] = -1;
+    if (se_ingest_render_page(c->path, (int)p, 150, &img) == SE_OK) {
+        c->matched[p] = match_template_page(&img, c->tpl);
+    }
+    se_image_free(&img);
+}
+
 se_status_t se_collect_form_jobs(const char *const *files, size_t file_count,
                                  const se_template_t *tpl, const se_config_t *cfg,
                                  se_form_job_list_t *out) {
@@ -177,7 +203,7 @@ se_status_t se_collect_form_jobs(const char *const *files, size_t file_count,
         char stem[64];
         base_id(path, stem, sizeof(stem));
 
-        if (cfg->batch && kind == SE_DOC_SCANNED_PDF &&
+        if (kind == SE_DOC_SCANNED_PDF &&
             tpl->page_count > 0 && (size_t)info.page_count > tpl->page_count) {
             size_t P = tpl->page_count;
             size_t N = (size_t)info.page_count;
@@ -185,14 +211,8 @@ se_status_t se_collect_form_jobs(const char *const *files, size_t file_count,
             if (P > 1) {
                 matched = malloc(N * sizeof(int));
                 if (!matched) { se_form_job_list_free(out); return SE_ERR_NOMEM; }
-                for (size_t p = 0; p < N; ++p) {
-                    se_image_t img = {0};
-                    matched[p] = -1;
-                    if (se_ingest_render_page(path, (int)p, 150, &img) == SE_OK) {
-                        matched[p] = match_template_page(&img, tpl);
-                    }
-                    se_image_free(&img);
-                }
+                batch_match_ctx_t mctx = {path, tpl, matched};
+                se_parallel_for(N, cfg->jobs, batch_match_worker, &mctx);
             }
             size_t form_idx = 0;
             for (size_t p = 0; p + P <= N; p += P) {
@@ -214,13 +234,17 @@ se_status_t se_collect_form_jobs(const char *const *files, size_t file_count,
                     bool seen[32] = {false};
                     for (size_t j = 0; j < P; ++j) {
                         int k = matched[p + j];
-                        if (k < 0 || (size_t)k >= P || seen[k]) { perm_ok = false; break; }
+                        if (k < 0 || (size_t)k >= P || seen[k]) {
+                            perm_ok = false;
+                            break;
+                        }
                         seen[k] = true;
                         job.page_indices[k] = (int)(p + j);
                     }
                 }
                 if (!perm_ok) {
-                    for (size_t j = 0; j < P; ++j) job.page_indices[j] = (int)(p + j);
+                    for (size_t j = 0; j < P; ++j)
+                        job.page_indices[j] = (int)(p + j);
                 }
                 if (push_job(out, &cap, &job) != SE_OK) {
                     free(job.page_indices);
@@ -260,7 +284,8 @@ se_status_t se_extract_scanned_form_pages(const char *path, se_doc_kind_t kind,
     out->doc_kind = kind;
 
     size_t total_q = 0;
-    for (size_t p = 0; p < tpl->page_count; ++p) total_q += tpl->pages[p].question_count;
+    for (size_t p = 0; p < tpl->page_count; ++p)
+        total_q += tpl->pages[p].question_count;
     out->answers = calloc(total_q ? total_q : 1, sizeof(se_answer_record_t));
     if (!out->answers) return SE_ERR_NOMEM;
 
@@ -271,7 +296,11 @@ se_status_t se_extract_scanned_form_pages(const char *path, se_doc_kind_t kind,
         int pdf_page = page_indices ? page_indices[p] : pg->index;
         se_image_t raw = {0}, rot = {0}, unwarp = {0}, lit = {0}, proc = {0};
         se_status_t st = se_ingest_render_page(path, pdf_page, cfg->dpi, &raw);
-        if (st != SE_OK) { se_form_result_free(out); out->doc_kind = SE_DOC_UNKNOWN; return st; }
+        if (st != SE_OK) {
+            se_form_result_free(out);
+            out->doc_kind = SE_DOC_UNKNOWN;
+            return st;
+        }
 
         const se_image_t *cur = &raw;
         if (cfg->rotate == SE_ROTATE_90 || cfg->rotate == SE_ROTATE_180 || cfg->rotate == SE_ROTATE_270) {
@@ -333,7 +362,10 @@ se_status_t se_extract_scanned_form_pages(const char *path, se_doc_kind_t kind,
                 q.options = sopts;
             }
             q.open_region = scale_box(q.open_region, pg->width, pg->height, cur->width, cur->height);
-            if (cfg->use_register) { q.open_region.x += reg_dx; q.open_region.y += reg_dy; }
+            if (cfg->use_register) {
+                q.open_region.x += reg_dx;
+                q.open_region.y += reg_dy;
+            }
 
             se_answer_record_t *rec = &out->answers[ai++];
             if (q.type == SE_QTYPE_SINGLE_CHOICE) {
@@ -373,13 +405,15 @@ se_status_t se_extract_scanned_form_pages(const char *path, se_doc_kind_t kind,
         se_image_free(&proc);
     }
 
-    if (cfg->skip_blank) {
+    {
         size_t omr_cnt = 0, marked_cnt = 0;
         for (size_t i = 0; i < ai; ++i) {
             if (out->answers[i].type == SE_QTYPE_SINGLE_CHOICE ||
                 out->answers[i].type == SE_QTYPE_MULTI_CHOICE) {
                 omr_cnt++;
-                if (out->answers[i].value[0]) marked_cnt++;
+                if (out->answers[i].value[0] && !strstr(out->answers[i].raw, "marks=0")) {
+                    marked_cnt++;
+                }
             }
         }
         size_t min_marks = omr_cnt >= 8 ? 4 : 1;
