@@ -13,15 +13,19 @@ se_status_t se_image_load_file(const char *path, se_image_t *out) {
     int w = 0, h = 0, ch = 0;
     unsigned char *pix;
     if (!path || !out) return SE_ERR_INVALID_ARG;
+
     memset(out, 0, sizeof(*out));
     fp = se_fopen_utf8(path, "rb");
-    if (!fp) return SE_ERR_IO;
+    if (!fp)
+        return SE_ERR_IO;
     pix = stbi_load_from_file(fp, &w, &h, &ch, 0);
     fclose(fp);
+
     if (!pix || w <= 0 || h <= 0) {
         if (pix) stbi_image_free(pix);
         return SE_ERR_PARSE;
     }
+
     int use_ch = (ch == 1 || ch == 3 || ch == 4) ? ch : 3;
     if (use_ch != ch) {
         stbi_image_free(pix);
@@ -31,6 +35,7 @@ se_status_t se_image_load_file(const char *path, se_image_t *out) {
         fclose(fp);
         if (!pix) return SE_ERR_PARSE;
     }
+
     se_status_t st = se_image_alloc(out, w, h, use_ch);
     if (st == SE_OK) memcpy(out->data, pix, (size_t)out->stride * (size_t)h);
     stbi_image_free(pix);
@@ -57,13 +62,16 @@ se_status_t se_image_save_png(const char *path, const se_image_t *img) {
 
 se_status_t se_image_to_gray(const se_image_t *src, se_image_t *dst) {
     if (!src || !src->data || !dst) return SE_ERR_INVALID_ARG;
+
     se_status_t st = se_image_alloc(dst, src->width, src->height, 1);
     if (st != SE_OK) return st;
+
     if (src->channels == 1) {
         for (int y = 0; y < src->height; ++y)
             memcpy(dst->data + y * dst->stride, src->data + y * src->stride, (size_t)src->width);
         return SE_OK;
     }
+
     for (int y = 0; y < src->height; ++y) {
         const uint8_t *row = src->data + y * src->stride;
         uint8_t *out_row = dst->data + y * dst->stride;

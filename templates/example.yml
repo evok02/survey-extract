@@ -1,0 +1,355 @@
+survey_id: auto_detected_v1
+languages: [deu, eng]
+pages:
+  - index: 0
+    size: [2484, 3509]
+    questions:
+      - id: Q1
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [216, 1102, 30, 30], kind: checkbox}
+          - {value: "opt_2", region: [502, 1102, 30, 30], kind: checkbox}
+          - {value: "opt_3", region: [751, 1102, 29, 29], kind: checkbox}
+          - {value: "opt_4", region: [1009, 1102, 29, 29], kind: checkbox}
+      - id: Q2
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [216, 1255, 30, 30], kind: checkbox}
+          - {value: "opt_2", region: [502, 1255, 30, 29], kind: checkbox}
+          - {value: "opt_3", region: [806, 1255, 30, 29], kind: checkbox}
+          - {value: "opt_4", region: [1101, 1255, 29, 29], kind: checkbox}
+      - id: Q3
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [217, 1408, 29, 30], kind: checkbox}
+          - {value: "opt_2", region: [463, 1408, 30, 29], kind: checkbox}
+      - id: Q4
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [217, 1561, 30, 29], kind: checkbox}
+          - {value: "opt_2", region: [463, 1560, 30, 29], kind: checkbox}
+      - id: Q5
+        type: multi_choice
+        options:
+          - {value: "1", region: [2251, 1800, 45, 44], kind: checkbox}
+      - id: Q6
+        type: multi_choice
+        options:
+          - {value: "1", region: [2251, 1858, 45, 44], kind: checkbox}
+      - id: Q7
+        type: multi_choice
+        options:
+          - {value: "1", region: [2251, 1917, 45, 44], kind: checkbox}
+      - id: Q8
+        type: multi_choice
+        options:
+          - {value: "1", region: [2251, 1975, 45, 44], kind: checkbox}
+      - id: Q9
+        type: multi_choice
+        options:
+          - {value: "1", region: [2251, 2034, 45, 44], kind: checkbox}
+      - id: Q10
+        type: multi_choice
+        options:
+          - {value: "1", region: [2251, 2092, 45, 44], kind: checkbox}
+      - id: Q11
+        type: multi_choice
+        options:
+          - {value: "1", region: [2251, 2150, 45, 45], kind: checkbox}
+      - id: Q12
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [1462, 2473, 44, 44], kind: checkbox}
+          - {value: "opt_2", region: [1663, 2473, 45, 44], kind: checkbox}
+          - {value: "opt_3", region: [1865, 2473, 45, 43], kind: checkbox}
+          - {value: "opt_4", region: [2066, 2473, 45, 43], kind: checkbox}
+          - {value: "opt_5", region: [2270, 2473, 44, 43], kind: checkbox}
+      - id: Q13
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [1462, 2531, 44, 45], kind: checkbox}
+          - {value: "opt_2", region: [1664, 2531, 44, 45], kind: checkbox}
+          - {value: "opt_3", region: [1866, 2531, 44, 44], kind: checkbox}
+          - {value: "opt_4", region: [2066, 2531, 45, 44], kind: checkbox}
+          - {value: "opt_5", region: [2270, 2531, 45, 44], kind: checkbox}
+      - id: Q14
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [1462, 2590, 44, 44], kind: checkbox}
+          - {value: "opt_2", region: [1663, 2590, 45, 44], kind: checkbox}
+          - {value: "opt_3", region: [1866, 2590, 44, 43], kind: checkbox}
+          - {value: "opt_4", region: [2066, 2590, 45, 43], kind: checkbox}
+          - {value: "opt_5", region: [2270, 2590, 45, 43], kind: checkbox}
+      - id: Q15
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [1462, 2648, 44, 45], kind: checkbox}
+          - {value: "opt_2", region: [1663, 2648, 45, 45], kind: checkbox}
+          - {value: "opt_3", region: [1866, 2648, 43, 44], kind: checkbox}
+          - {value: "opt_4", region: [2066, 2648, 45, 44], kind: checkbox}
+          - {value: "opt_5", region: [2270, 2648, 44, 44], kind: checkbox}
+      - id: Q16
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [1462, 2707, 43, 44], kind: checkbox}
+          - {value: "opt_2", region: [1663, 2707, 45, 44], kind: checkbox}
+          - {value: "opt_3", region: [1866, 2707, 43, 43], kind: checkbox}
+          - {value: "opt_4", region: [2067, 2707, 44, 43], kind: checkbox}
+          - {value: "opt_5", region: [2270, 2707, 44, 43], kind: checkbox}
+      - id: Q17
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [1462, 2765, 44, 45], kind: checkbox}
+          - {value: "opt_2", region: [1664, 2765, 44, 45], kind: checkbox}
+          - {value: "opt_3", region: [1866, 2765, 44, 44], kind: checkbox}
+          - {value: "opt_4", region: [2067, 2765, 44, 44], kind: checkbox}
+          - {value: "opt_5", region: [2270, 2765, 45, 44], kind: checkbox}
+      - id: Q18
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [1464, 3069, 43, 44], kind: checkbox}
+          - {value: "opt_2", region: [1657, 3068, 44, 45], kind: checkbox}
+          - {value: "opt_3", region: [1848, 3068, 44, 44], kind: checkbox}
+          - {value: "opt_4", region: [2056, 3068, 44, 44], kind: checkbox}
+          - {value: "opt_5", region: [2266, 3068, 44, 44], kind: checkbox}
+      - id: Q19
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [1463, 3127, 45, 44], kind: checkbox}
+          - {value: "opt_2", region: [1657, 3127, 44, 44], kind: checkbox}
+          - {value: "opt_3", region: [1848, 3127, 44, 43], kind: checkbox}
+          - {value: "opt_4", region: [2056, 3127, 44, 43], kind: checkbox}
+          - {value: "opt_5", region: [2266, 3127, 44, 43], kind: checkbox}
+      - id: Q20
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [1463, 3186, 45, 44], kind: checkbox}
+          - {value: "opt_2", region: [1657, 3186, 44, 44], kind: checkbox}
+          - {value: "opt_3", region: [1848, 3185, 44, 44], kind: checkbox}
+          - {value: "opt_4", region: [2056, 3185, 44, 44], kind: checkbox}
+          - {value: "opt_5", region: [2266, 3185, 44, 44], kind: checkbox}
+      - id: Q21
+        type: multi_choice
+        options:
+          - {value: "1", region: [1465, 3244, 43, 44], kind: checkbox}
+      - id: Q22
+        type: multi_choice
+        options:
+          - {value: "1", region: [1465, 3303, 43, 44], kind: checkbox}
+  - index: 1
+    size: [2484, 3509]
+    questions:
+      - id: Q23
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [159, 1006, 43, 44], kind: checkbox}
+          - {value: "opt_2", region: [380, 1006, 44, 44], kind: checkbox}
+          - {value: "opt_3", region: [601, 1006, 45, 44], kind: checkbox}
+          - {value: "opt_4", region: [823, 1006, 43, 44], kind: checkbox}
+      - id: Q24
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [159, 1064, 43, 45], kind: checkbox}
+          - {value: "opt_2", region: [380, 1064, 44, 44], kind: checkbox}
+          - {value: "opt_3", region: [601, 1064, 45, 44], kind: checkbox}
+          - {value: "opt_4", region: [824, 1064, 43, 44], kind: checkbox}
+      - id: Q25
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [159, 1123, 43, 43], kind: checkbox}
+          - {value: "opt_2", region: [380, 1123, 44, 43], kind: checkbox}
+          - {value: "opt_3", region: [601, 1123, 45, 43], kind: checkbox}
+          - {value: "opt_4", region: [824, 1123, 43, 43], kind: checkbox}
+      - id: Q26
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [159, 1181, 43, 44], kind: checkbox}
+          - {value: "opt_2", region: [380, 1181, 44, 44], kind: checkbox}
+          - {value: "opt_3", region: [601, 1181, 45, 44], kind: checkbox}
+          - {value: "opt_4", region: [824, 1181, 43, 44], kind: checkbox}
+      - id: Q27
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [160, 1240, 43, 43], kind: checkbox}
+          - {value: "opt_2", region: [381, 1239, 44, 44], kind: checkbox}
+          - {value: "opt_3", region: [602, 1239, 44, 44], kind: checkbox}
+          - {value: "opt_4", region: [824, 1239, 43, 44], kind: checkbox}
+      - id: Q28
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [160, 1298, 43, 44], kind: checkbox}
+          - {value: "opt_2", region: [381, 1297, 44, 44], kind: checkbox}
+          - {value: "opt_3", region: [602, 1297, 45, 44], kind: checkbox}
+          - {value: "opt_4", region: [825, 1297, 42, 44], kind: checkbox}
+      - id: Q29
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [160, 1356, 43, 44], kind: checkbox}
+          - {value: "opt_2", region: [381, 1356, 44, 44], kind: checkbox}
+          - {value: "opt_3", region: [602, 1356, 45, 44], kind: checkbox}
+          - {value: "opt_4", region: [825, 1356, 43, 44], kind: checkbox}
+      - id: Q30
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [160, 1414, 43, 44], kind: checkbox}
+          - {value: "opt_2", region: [381, 1414, 44, 43], kind: checkbox}
+          - {value: "opt_3", region: [602, 1414, 45, 43], kind: checkbox}
+          - {value: "opt_4", region: [825, 1414, 43, 43], kind: checkbox}
+      - id: Q31
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [160, 1472, 43, 44], kind: checkbox}
+          - {value: "opt_2", region: [382, 1472, 43, 44], kind: checkbox}
+          - {value: "opt_3", region: [602, 1472, 45, 44], kind: checkbox}
+          - {value: "opt_4", region: [825, 1472, 43, 44], kind: checkbox}
+      - id: Q32
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [160, 1531, 44, 43], kind: checkbox}
+          - {value: "opt_2", region: [382, 1531, 43, 43], kind: checkbox}
+          - {value: "opt_3", region: [603, 1531, 44, 43], kind: checkbox}
+          - {value: "opt_4", region: [826, 1531, 42, 43], kind: checkbox}
+      - id: Q33
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [161, 1589, 43, 44], kind: checkbox}
+          - {value: "opt_2", region: [382, 1589, 43, 44], kind: checkbox}
+          - {value: "opt_3", region: [603, 1589, 44, 44], kind: checkbox}
+          - {value: "opt_4", region: [826, 1588, 43, 45], kind: checkbox}
+      - id: Q34
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [161, 1648, 43, 43], kind: checkbox}
+          - {value: "opt_2", region: [382, 1647, 44, 44], kind: checkbox}
+          - {value: "opt_3", region: [603, 1647, 44, 44], kind: checkbox}
+          - {value: "opt_4", region: [826, 1647, 43, 44], kind: checkbox}
+      - id: Q35
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [161, 1705, 43, 44], kind: checkbox}
+          - {value: "opt_2", region: [382, 1705, 43, 44], kind: checkbox}
+          - {value: "opt_3", region: [603, 1705, 44, 44], kind: checkbox}
+          - {value: "opt_4", region: [826, 1705, 43, 44], kind: checkbox}
+      - id: Q36
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [161, 1764, 43, 44], kind: checkbox}
+          - {value: "opt_2", region: [382, 1763, 44, 45], kind: checkbox}
+          - {value: "opt_3", region: [604, 1763, 43, 45], kind: checkbox}
+          - {value: "opt_4", region: [826, 1763, 43, 45], kind: checkbox}
+      - id: Q37
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [161, 1822, 43, 43], kind: checkbox}
+          - {value: "opt_2", region: [382, 1822, 44, 43], kind: checkbox}
+          - {value: "opt_3", region: [604, 1822, 43, 43], kind: checkbox}
+          - {value: "opt_4", region: [826, 1822, 43, 43], kind: checkbox}
+      - id: Q38
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [161, 1880, 44, 44], kind: checkbox}
+          - {value: "opt_2", region: [382, 1880, 44, 44], kind: checkbox}
+          - {value: "opt_3", region: [604, 1880, 44, 44], kind: checkbox}
+          - {value: "opt_4", region: [826, 1880, 43, 44], kind: checkbox}
+      - id: Q39
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [162, 1939, 43, 43], kind: checkbox}
+          - {value: "opt_2", region: [382, 1939, 44, 43], kind: checkbox}
+          - {value: "opt_3", region: [604, 1939, 44, 43], kind: checkbox}
+          - {value: "opt_4", region: [826, 1939, 43, 43], kind: checkbox}
+      - id: Q40
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [161, 1997, 44, 44], kind: checkbox}
+          - {value: "opt_2", region: [382, 1996, 44, 45], kind: checkbox}
+          - {value: "opt_3", region: [604, 1996, 44, 44], kind: checkbox}
+          - {value: "opt_4", region: [826, 1996, 43, 44], kind: checkbox}
+      - id: Q41
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [158, 2231, 43, 45], kind: checkbox}
+          - {value: "opt_2", region: [359, 2231, 44, 44], kind: checkbox}
+          - {value: "opt_3", region: [559, 2231, 43, 44], kind: checkbox}
+          - {value: "opt_4", region: [763, 2231, 43, 44], kind: checkbox}
+          - {value: "opt_5", region: [961, 2231, 44, 44], kind: checkbox}
+      - id: Q42
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [158, 2290, 43, 43], kind: checkbox}
+          - {value: "opt_2", region: [359, 2290, 44, 43], kind: checkbox}
+          - {value: "opt_3", region: [559, 2290, 44, 43], kind: checkbox}
+          - {value: "opt_4", region: [763, 2290, 43, 43], kind: checkbox}
+          - {value: "opt_5", region: [961, 2290, 45, 43], kind: checkbox}
+      - id: Q43
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [158, 2348, 44, 44], kind: checkbox}
+          - {value: "opt_2", region: [360, 2348, 44, 44], kind: checkbox}
+          - {value: "opt_3", region: [559, 2348, 44, 44], kind: checkbox}
+          - {value: "opt_4", region: [763, 2348, 43, 44], kind: checkbox}
+          - {value: "opt_5", region: [961, 2348, 45, 44], kind: checkbox}
+      - id: Q44
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [158, 2407, 44, 43], kind: checkbox}
+          - {value: "opt_2", region: [360, 2407, 44, 43], kind: checkbox}
+          - {value: "opt_3", region: [559, 2407, 44, 43], kind: checkbox}
+          - {value: "opt_4", region: [763, 2407, 43, 43], kind: checkbox}
+          - {value: "opt_5", region: [962, 2406, 44, 44], kind: checkbox}
+      - id: Q45
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [159, 2465, 43, 43], kind: checkbox}
+          - {value: "opt_2", region: [360, 2465, 44, 43], kind: checkbox}
+          - {value: "opt_3", region: [559, 2464, 44, 44], kind: checkbox}
+          - {value: "opt_4", region: [763, 2464, 43, 44], kind: checkbox}
+          - {value: "opt_5", region: [962, 2464, 44, 44], kind: checkbox}
+      - id: Q46
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [159, 2523, 43, 44], kind: checkbox}
+          - {value: "opt_2", region: [360, 2523, 44, 44], kind: checkbox}
+          - {value: "opt_3", region: [559, 2523, 44, 44], kind: checkbox}
+          - {value: "opt_4", region: [763, 2523, 43, 44], kind: checkbox}
+          - {value: "opt_5", region: [962, 2522, 44, 45], kind: checkbox}
+      - id: Q47
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [159, 2581, 43, 44], kind: checkbox}
+          - {value: "opt_2", region: [360, 2581, 44, 44], kind: checkbox}
+          - {value: "opt_3", region: [559, 2581, 45, 44], kind: checkbox}
+          - {value: "opt_4", region: [763, 2581, 43, 44], kind: checkbox}
+          - {value: "opt_5", region: [962, 2581, 44, 43], kind: checkbox}
+      - id: Q48
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [159, 2639, 43, 44], kind: checkbox}
+          - {value: "opt_2", region: [361, 2639, 43, 44], kind: checkbox}
+          - {value: "opt_3", region: [560, 2639, 44, 44], kind: checkbox}
+          - {value: "opt_4", region: [763, 2639, 44, 44], kind: checkbox}
+          - {value: "opt_5", region: [962, 2639, 45, 44], kind: checkbox}
+      - id: Q49
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [160, 2912, 43, 45], kind: checkbox}
+          - {value: "opt_2", region: [361, 2912, 43, 44], kind: checkbox}
+          - {value: "opt_3", region: [560, 2912, 44, 44], kind: checkbox}
+          - {value: "opt_4", region: [764, 2912, 43, 44], kind: checkbox}
+          - {value: "opt_5", region: [963, 2912, 44, 44], kind: checkbox}
+      - id: Q50
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [160, 2971, 43, 43], kind: checkbox}
+          - {value: "opt_2", region: [361, 2971, 43, 43], kind: checkbox}
+          - {value: "opt_3", region: [560, 2971, 45, 43], kind: checkbox}
+          - {value: "opt_4", region: [764, 2971, 43, 43], kind: checkbox}
+          - {value: "opt_5", region: [963, 2971, 44, 43], kind: checkbox}
+      - id: Q51
+        type: single_choice
+        options:
+          - {value: "opt_1", region: [160, 3029, 43, 44], kind: checkbox}
+          - {value: "opt_2", region: [361, 3029, 44, 44], kind: checkbox}
+          - {value: "opt_3", region: [561, 3029, 44, 44], kind: checkbox}
+          - {value: "opt_4", region: [764, 3029, 44, 44], kind: checkbox}
+          - {value: "opt_5", region: [963, 3028, 44, 45], kind: checkbox}

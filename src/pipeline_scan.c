@@ -186,6 +186,7 @@ static void batch_match_worker(size_t p, void *vctx) {
     se_image_free(&img);
 }
 
+/* Builds per-respondent jobs, auto-splitting multi-page scanned PDFs using parallel page matching. */
 se_status_t se_collect_form_jobs(const char *const *files, size_t file_count,
                                  const se_template_t *tpl, const se_config_t *cfg,
                                  se_form_job_list_t *out) {
@@ -269,6 +270,7 @@ se_status_t se_collect_form_jobs(const char *const *files, size_t file_count,
     return SE_OK;
 }
 
+/* Runs the full CV/OMR/review pipeline for one respondent across its assigned PDF/image pages. */
 se_status_t se_extract_scanned_form_pages(const char *path, se_doc_kind_t kind,
                                           const se_template_t *tpl, const se_config_t *cfg,
                                           const int *page_indices, const char *respondent_id,

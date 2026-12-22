@@ -37,6 +37,7 @@ static se_rect_t question_union_bbox(const se_image_t *img, const se_question_de
     return (se_rect_t){x0, y0, x1 - x0, y1 - y0};
 }
 
+/* Scores all options in a single-choice question, applies margin/strike penalties, and sets union bbox. */
 se_status_t se_interpret_single_choice(const se_image_t *img, const se_question_def_t *q,
                                        double threshold, se_answer_record_t *out) {
     if (!img || !q || !out || q->option_count == 0) return SE_ERR_INVALID_ARG;
@@ -97,6 +98,7 @@ se_status_t se_interpret_single_choice(const se_image_t *img, const se_question_
     return SE_OK;
 }
 
+/* Scores each multi-choice checkbox independently, emitting ';'-joined values or "0" if unmarked. */
 se_status_t se_interpret_multi_choice(const se_image_t *img, const se_question_def_t *q,
                                       double threshold, se_answer_record_t *out) {
     if (!img || !q || !out || q->option_count == 0) return SE_ERR_INVALID_ARG;
@@ -133,6 +135,7 @@ se_status_t se_interpret_multi_choice(const se_image_t *img, const se_question_d
     return SE_OK;
 }
 
+/* Crops an open-text region into review_dir and flags the record for human transcription. */
 se_status_t se_interpret_open_text(const se_image_t *img, const se_question_def_t *q,
                                    const char *review_dir, const char *respondent_id,
                                    se_answer_record_t *out) {

@@ -35,6 +35,7 @@ void se_image_free(se_image_t *img) {
     img->width = img->height = img->channels = img->stride = 0;
 }
 
+/* Probes a file (first 3 PDF pages via MuPDF) for page count, text layer, and AcroForm widgets. */
 se_status_t se_ingest_probe(const char *path, se_doc_info_t *out) {
     if (!path || !out) return SE_ERR_INVALID_ARG;
     memset(out, 0, sizeof(*out));
@@ -85,6 +86,7 @@ se_status_t se_ingest_probe(const char *path, se_doc_info_t *out) {
 #endif
 }
 
+/* Rasterizes a PDF page at the requested DPI (or loads an image file for page 0) into RGB. */
 se_status_t se_ingest_render_page(const char *path, int page_idx, int dpi, se_image_t *out) {
     if (!path || !out || page_idx < 0 || dpi < 72) return SE_ERR_INVALID_ARG;
     if (!has_pdf_ext(path)) {

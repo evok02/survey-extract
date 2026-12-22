@@ -8,6 +8,7 @@ static uint8_t sample_luma(const se_image_t *img, int x, int y) {
     return (uint8_t)((77 * p[0] + 150 * p[1] + 29 * p[2]) >> 8);
 }
 
+/* Sweeps 7 shallow angles across the middle of box to detect lines crossing past both sides. */
 static bool detect_strikethrough(const se_image_t *img, se_rect_t box) {
     int ext = box.w / 5;
     if (ext < 6) ext = 6;
@@ -45,6 +46,7 @@ static bool detect_strikethrough(const se_image_t *img, se_rect_t box) {
     return false;
 }
 
+/* Estimates blank-paper brightness (90th percentile luma) from a subsampled page histogram. */
 uint8_t se_omr_estimate_page_bg(const se_image_t *img) {
     if (!img || !img->data) return 245;
     size_t hist[256] = {0}, total = 0;
@@ -63,6 +65,7 @@ uint8_t se_omr_estimate_page_bg(const se_image_t *img) {
     return 245;
 }
 
+/* Scores a checkbox interior (inset 20% from borders) against bg_luma for fill, strike, and confidence. */
 se_status_t se_omr_score_box_adaptive(const se_image_t *img, se_rect_t box,
                                       uint8_t bg_luma, se_omr_score_t *out) {
     if (!img || !img->data || !out || box.w <= 0 || box.h <= 0) return SE_ERR_INVALID_ARG;

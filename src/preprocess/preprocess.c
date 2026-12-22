@@ -33,6 +33,7 @@ static uint8_t otsu_threshold(const se_image_t *gray) {
     return best;
 }
 
+/* Hybrid Otsu + Sauvola adaptive binarization (0 = ink, 255 = paper) using integral images. */
 se_status_t se_preprocess_binarize(const se_image_t *src, se_image_t *dst) {
     if (!src || !src->data || !dst) return SE_ERR_INVALID_ARG;
     se_image_t gray = {0};
@@ -150,6 +151,7 @@ static double score_projection_angle(const se_image_t *bin, double deg, int step
     return energy;
 }
 
+/* Bilinearly rotates src by -deg around its center, padding borders with white (255). */
 static se_status_t rotate_bilinear(const se_image_t *src, double deg, se_image_t *dst) {
     se_status_t st = se_image_alloc(dst, src->width, src->height, src->channels);
     if (st != SE_OK) return st;
@@ -180,6 +182,7 @@ static se_status_t rotate_bilinear(const se_image_t *src, double deg, se_image_t
     return SE_OK;
 }
 
+/* Estimates scan tilt (-5..+5 deg) via horizontal projection variance and un-rotates src. */
 se_status_t se_preprocess_deskew(const se_image_t *src, se_image_t *dst, double *angle_deg) {
     if (!src || !src->data || !dst) return SE_ERR_INVALID_ARG;
     se_image_t bin = {0};

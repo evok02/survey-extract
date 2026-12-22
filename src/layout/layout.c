@@ -21,24 +21,30 @@ static bool corner_dark(const uint8_t *mask, int w, int h, int cx, int cy) {
     return false;
 }
 
+/* Verifies all 4 rectangle edges (>=60% dark in a 3-px band) and >=3 dark corners. */
 static bool has_box_borders(const uint8_t *mask, int w, int h, int x0, int y0, int x1, int y1) {
     int bw = x1 - x0 + 1, bh = y1 - y0 + 1;
     int top = 0, bot = 0, left = 0, right = 0;
+
     for (int x = x0; x <= x1; ++x) {
         if (mask[y0 * w + x] || (y0 + 1 < h && mask[(y0 + 1) * w + x]) ||
             (y0 + 2 < h && mask[(y0 + 2) * w + x])) top++;
         if (mask[y1 * w + x] || (y1 > 0 && mask[(y1 - 1) * w + x]) ||
             (y1 > 1 && mask[(y1 - 2) * w + x])) bot++;
     }
+
     for (int y = y0; y <= y1; ++y) {
         if (mask[y * w + x0] || (x0 + 1 < w && mask[y * w + (x0 + 1)]) ||
             (x0 + 2 < w && mask[y * w + (x0 + 2)])) left++;
         if (mask[y * w + x1] || (x1 > 0 && mask[y * w + (x1 - 1)]) ||
             (x1 > 1 && mask[y * w + (x1 - 2)])) right++;
     }
+
     int edges = (top * 100 >= bw * 60) + (bot * 100 >= bw * 60)
               + (left * 100 >= bh * 60) + (right * 100 >= bh * 60);
+
     if (edges < 4) return false;
+
     int corners = corner_dark(mask, w, h, x0 + 1, y0 + 1) + corner_dark(mask, w, h, x1 - 1, y0 + 1)
                 + corner_dark(mask, w, h, x0 + 1, y1 - 1) + corner_dark(mask, w, h, x1 - 1, y1 - 1);
     return corners >= 3;
@@ -52,6 +58,7 @@ static se_status_t push_box(se_box_list_t *list, se_rect_t r) {
     return SE_OK;
 }
 
+/* Traces 4-connected dark blobs via iterative DFS and keeps square, hollow, bordered checkboxes. */
 se_status_t se_layout_detect_checkboxes(const se_image_t *img, se_box_list_t *out) {
     if (!img || !img->data || !out) return SE_ERR_INVALID_ARG;
     out->boxes = NULL;
@@ -61,6 +68,7 @@ se_status_t se_layout_detect_checkboxes(const se_image_t *img, se_box_list_t *ou
     uint8_t *state = calloc(npix, 1); /* bit 0: dark mask, bit 1: visited */
     size_t stack_cap = 16384;
     int *stack = malloc(stack_cap * sizeof(int));
+
     if (!state || !stack) {
         free(state); free(stack);
         return SE_ERR_NOMEM;

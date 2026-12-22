@@ -59,6 +59,7 @@ static bool compute_homography(const double sx[4], const double sy[4],
     return true;
 }
 
+/* Finds the 4 extremal corners (TL, TR, BR, BL) of bright paper (>140 luma) in a photo. */
 se_status_t se_preprocess_find_page_quad(const se_image_t *src, se_quad_t *out) {
     if (!src || !src->data || !out) return SE_ERR_INVALID_ARG;
     se_image_t gray = {0};
@@ -88,6 +89,7 @@ se_status_t se_preprocess_find_page_quad(const se_image_t *src, se_quad_t *out) 
     return found ? SE_OK : SE_ERR_PARSE;
 }
 
+/* Perspective-rectifies a detected page quad into an out_w x out_h image via inverse homography. */
 se_status_t se_preprocess_unwarp_quad(const se_image_t *src, const se_quad_t *quad,
                                       int out_w, int out_h, se_image_t *dst) {
     if (!src || !src->data || !quad || !dst || out_w <= 0 || out_h <= 0) return SE_ERR_INVALID_ARG;
@@ -124,6 +126,7 @@ se_status_t se_preprocess_unwarp_quad(const se_image_t *src, const se_quad_t *qu
     return SE_OK;
 }
 
+/* Normalizes uneven photo lighting by dividing each pixel by its local integral-image mean. */
 se_status_t se_preprocess_normalize_lighting(const se_image_t *src, se_image_t *dst) {
     if (!src || !src->data || !dst) return SE_ERR_INVALID_ARG;
     se_image_t gray = {0};
@@ -174,6 +177,7 @@ se_status_t se_preprocess_normalize_lighting(const se_image_t *src, se_image_t *
     return SE_OK;
 }
 
+/* Scores sharpness (Laplacian variance) and 0.5%-95% contrast to flag blurry/washed-out pages. */
 se_status_t se_ingest_quality_check(const se_image_t *img, se_quality_t *out) {
     if (!img || !img->data || !out || img->width < 3 || img->height < 3)
         return SE_ERR_INVALID_ARG;
